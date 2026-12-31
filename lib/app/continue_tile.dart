@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:abs_wear/library/data/library_api.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -79,6 +80,44 @@ class ContinueTile {
   static Future<void> forgetShelf(SharedPreferences prefs) async {
     await prefs.remove(shelfPref);
     unawaited(refresh());
+  }
+
+  // Only download the current tile's small image, never block a shelf or
+  // playback request. The native store is account scoped and size bounded.
+  static final _artworkPending = <String>{};
+
+  static Future<void> cacheArtwork({
+    required String serverUrl,
+    required String token,
+    required String scope,
+    required String id,
+  }) async {
+    final key = '$scope/$id';
+    if (!_artworkPending.add(key)) return;
+    try {
+      final args = {'scope': scope, 'id': id};
+      if (await channel.invokeMethod<bool>('hasArtwork', args) != false) {
+        return;
+      }
+      final response = await apiGet(
+        '$serverUrl/api/items/${Uri.encodeComponent(id)}/cover?width=256',
+        token,
+        accept: 'image/webp',
+        cover: true,
+      );
+      if (response.statusCode == 200 &&
+          response.bodyBytes.isNotEmpty &&
+          response.bodyBytes.length <= 1024 * 1024) {
+        await channel.invokeMethod<void>('cacheArtwork', {
+          ...args,
+          'bytes': response.bodyBytes,
+        });
+      }
+    } on Object {
+      // Offline, missing artwork or a non-Wear test platform.
+    } finally {
+      _artworkPending.remove(key);
+    }
   }
 
   static TileBook? _playing;
