@@ -57,7 +57,7 @@ android {
         staging {
             dimension = "default"
             applicationIdSuffix = ".stg"
-            manifestPlaceholders = [appName: "[STG] ABS Wear"]
+            manifestPlaceholders = [appName: "ABS Wear OneUI"]
         }
         development {
             dimension = "default"
