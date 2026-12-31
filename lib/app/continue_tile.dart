@@ -143,6 +143,26 @@ class ContinueTile {
     }
   }
 
+  /// Keep the open book on the tile when paused, with its real playback state.
+  static Future<void> showCurrent(TileBook? book, {bool playing = false}) async {
+    try {
+      await channel.invokeMethod<void>(
+        'current',
+        book == null
+            ? null
+            : {
+                'id': book.id,
+                'episodeId': book.episodeId,
+                'title': book.title,
+                'author': book.author,
+                'playing': playing,
+              },
+      );
+    } on Exception {
+      // No platform side (tests).
+    }
+  }
+
   /// Asks the system to redraw the tile; fails silently (e.g. in tests).
   static Future<void> refresh() async {
     try {
