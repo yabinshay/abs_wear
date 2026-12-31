@@ -85,7 +85,7 @@ class PlayerViewPage extends StatelessWidget {
               tooltip: paused
                   ? (forward ? (zh ? '下一本' : 'Next book') : (zh ? '上一本' : 'Previous book'))
                   : (forward ? context.l10n.nextChapter : context.l10n.previousChapter),
-              icon: Icon(forward ? Icons.skip_next_rounded : Icons.skip_previous_rounded),
+              icon: Icon(forward ? Icons.skip_next : Icons.skip_previous),
               onLongPress: () => unawaited(controller.seekRelative(forward ? 10 : -10)),
               onPressed: () async {
                 final ok = await TilePlayback.arrow(controller, step);
@@ -97,7 +97,7 @@ class PlayerViewPage extends StatelessWidget {
           }
 
           return Stack(children: [
-            band(45, 54, const _VolumeReadout()),
+            band(45, 54, _VolumeReadout(paused: paused)),
             band(96, 48, Padding(
               padding: EdgeInsets.symmetric(horizontal: 78 * unit),
               child: ScrollingText(text: controller.bookTitle,
@@ -105,15 +105,12 @@ class PlayerViewPage extends StatelessWidget {
             )),
             band(143, 40, Padding(
               padding: EdgeInsets.symmetric(horizontal: 56 * unit),
-              child: ScrollingText(text: [
-                if (paused) zh ? '换书' : 'Books',
-                if (controller.chapterName.isNotEmpty) controller.chapterName,
-              ].join(' · '), style: theme.textTheme.labelSmall!),
+              child: ScrollingText(text: controller.chapterName, style: theme.textTheme.labelSmall!),
             )),
             band(240, 120, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              SizedBox.square(dimension: 100 * unit, child: arrow(-1)),
+              SizedBox.square(dimension: 48, child: arrow(-1)),
               SizedBox(width: 18 * unit),
-              SizedBox.square(dimension: 118 * unit, child: Stack(
+              SizedBox.square(dimension: 120 * unit, child: Stack(
                 fit: StackFit.expand, children: [
                   _PlayPauseButton(controller: controller),
                   IgnorePointer(child: Padding(padding: EdgeInsets.all(10 * unit),
@@ -122,13 +119,13 @@ class PlayerViewPage extends StatelessWidget {
                 ],
               )),
               SizedBox(width: 18 * unit),
-              SizedBox.square(dimension: 100 * unit, child: arrow(1)),
+              SizedBox.square(dimension: 48, child: arrow(1)),
             ])),
-            band(322, 42, FittedBox(fit: BoxFit.scaleDown, child: TimeLeftWidget(
+            band(318, 36, FittedBox(fit: BoxFit.scaleDown, child: TimeLeftWidget(
                 timeLeft: controller.timeLeft, style: theme.textTheme.labelSmall!))),
-            band(382, 84, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            band(373, 120, Row(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
               for (final step in [-1, 0, 1])
-                SizedBox(width: 95 * unit, child: IconButton(
+                SizedBox(width: 48, child: IconButton(
                   padding: EdgeInsets.zero, iconSize: 47 * unit,
                   tooltip: step == 0 ? (zh ? '睡眠定时' : 'Sleep timer')
                       : step < 0 ? (zh ? '音量减' : 'Volume down') : (zh ? '音量加' : 'Volume up'),
@@ -153,7 +150,8 @@ class PlayerViewPage extends StatelessWidget {
 }
 
 class _VolumeReadout extends StatefulWidget {
-  const _VolumeReadout();
+  const _VolumeReadout({required this.paused});
+  final bool paused;
   static final level = ValueNotifier<int?>(null);
   static Future<void> adjust(int step) async {
     try {
@@ -188,7 +186,7 @@ class _VolumeReadoutState extends State<_VolumeReadout> with WidgetsBindingObser
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int?>(
     valueListenable: _VolumeReadout.level,
-    builder: (context, level, _) => Text(level == null ? 'ABS' : '♪  $level%',
+    builder: (context, level, _) => Text([if (widget.paused) Localizations.localeOf(context).languageCode == 'zh' ? '换书' : 'Books', if (level != null) '♪ $level%'].join(' · '),
         style: Theme.of(context).textTheme.labelSmall),
   );
 }

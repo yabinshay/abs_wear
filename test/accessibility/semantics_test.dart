@@ -84,12 +84,13 @@ void main() {
       await tester.pump();
 
       for (final label in [
-        'Previous chapter',
+        'Previous book',
         // Paused: the button offers to play.
         'Play',
-        'Next chapter',
-        'Back 10 seconds',
-        'Forward 10 seconds',
+        'Next book',
+        'Volume down',
+        'Sleep timer',
+        'Volume up',
       ]) {
         expect(
           find.semantics.byPredicate(

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 
 import 'package:abs_wear/ambient_mode/ambient_mode.dart';
 import 'package:abs_wear/app/view/app.dart';
@@ -516,8 +516,9 @@ void main() {
         Icons.skip_previous,
         Icons.play_arrow,
         Icons.skip_next,
-        Icons.replay_10_rounded,
-        Icons.forward_10_rounded,
+        Icons.bedtime_rounded,
+        Icons.volume_down_rounded,
+        Icons.volume_up_rounded,
       ]) {
         expectOnRoundScreen(tester, find.byIcon(icon));
       }
@@ -531,8 +532,12 @@ void main() {
       expect(play.dx, closeTo(center.dx, 0.5));
       expect(play.dy, closeTo(center.dy, 0.5));
       expect(play.dx - previous.dx, closeTo(next.dx - play.dx, 0.5));
-      final back = tester.getCenter(find.byIcon(Icons.replay_10_rounded));
-      final forward = tester.getCenter(find.byIcon(Icons.forward_10_rounded));
+      for (final icon in [Icons.skip_previous, Icons.skip_next]) {
+        expect(tester.getSemantics(find.byIcon(icon)).getSemanticsData()
+            .hasAction(SemanticsAction.longPress), isTrue);
+      }
+      final back = tester.getCenter(find.byIcon(Icons.volume_down_rounded));
+      final forward = tester.getCenter(find.byIcon(Icons.volume_up_rounded));
       expect(play.dx - back.dx, closeTo(forward.dx - play.dx, 0.5));
 
     });
@@ -543,17 +548,17 @@ void main() {
         watchApp(Scaffold(body: PlayerViewPage(playerController: loaded()))),
       );
       await tester.pump();
-      final forward = find.byIcon(Icons.forward_10_rounded);
+      final forward = find.byIcon(Icons.volume_up_rounded);
       final press = await tester.startGesture(tester.getCenter(forward));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Forward 10 seconds'), findsNothing);
-      // Not up: that would skip.
+      expect(find.text('Volume up'), findsNothing);
+      // Cancel to avoid adjusting system volume.
       await press.cancel();
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(tester.getCenter(forward));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Forward 10 seconds'), findsNothing);
+      expect(find.text('Volume up'), findsNothing);
       await mouse.removePointer();
       await tester.pump(const Duration(seconds: 1));
     });
