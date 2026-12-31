@@ -3,6 +3,9 @@ package dev.koit.abs_wear
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import java.lang.ref.WeakReference
 import androidx.wear.tiles.TileService
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,12 +20,81 @@ object ContinueTile {
     private var channel: MethodChannel? = null
     private var pending: Map<String, String?>? = null
 
-    /** The book playing now; gone with the process, like the playback. */
+    data class Playback(val book: Book, val playing: Boolean)
+
     @Volatile
-    var playing: Book? = null
+    var playback: Playback? = null
         private set
+    private var engine: WeakReference<FlutterEngine>? = null
+
+    /** Shared engine, not an Activity. Retry only while the Dart handler starts. */
+    fun dispatch(context: Context, args: Map<String, String?>, existingOnly: Boolean = false,
+                 done: (Boolean) -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        main.post {
+            try {
+                val e = engine?.get() ?: if (existingOnly) { done(false); return@post }
+                    else com.ryanheise.audioservice.AudioServicePlugin.getFlutterEngine(context)
+                register(e, context)
+                val control = MethodChannel(e.dartExecutor.binaryMessenger, "continue_tile_control")
+                var attempts = 0
+                var finished = false
+                fun finish(ok: Boolean) {
+                    if (finished) return
+                    finished = true
+                    done(ok)
+                }
+                main.postDelayed({ finish(false) }, 85000)
+                fun send() {
+                    if (finished) return
+                    control.invokeMethod("control", args, object : MethodChannel.Result {
+                        override fun success(result: Any?) = finish(result == true)
+                        override fun error(code: String, message: String?, details: Any?) = finish(false)
+                        override fun notImplemented() {
+                            if (++attempts < 80) main.postDelayed({ send() }, 250)
+                            else finish(false)
+                        }
+                    })
+                }
+                send()
+            } catch (e: RuntimeException) {
+                Log.w("ContinueTile", "Tile control could not start", e)
+                done(false)
+            }
+        }
+    }
+
+    fun shelf(context: Context): String? {
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        return if (prefs.getString("flutter.token", null).isNullOrEmpty()) null
+            else prefs.getString("flutter.tileShelf", null)?.takeIf { it.isNotEmpty() }
+    }
+
+    fun selected(context: Context): Book? =
+        if (shelf(context) == null) null else playback?.book ?: cachedBook(context)
+
 
     fun register(flutterEngine: FlutterEngine, context: Context) {
+        if (engine?.get() !== flutterEngine) {
+            engine = WeakReference(flutterEngine)
+            AudioOutput.register(flutterEngine, context)
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "network_lock")
+                .setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "acquire" -> result.success(NetworkLock.acquire(context))
+                        "release" -> { NetworkLock.release(context); result.success(true) }
+                        else -> result.notImplemented()
+                    }
+                }
+            flutterEngine.addEngineLifecycleListener(object : FlutterEngine.EngineLifecycleListener {
+                override fun onPreEngineRestart() { setPlaying(context, null); NetworkLock.release(context) }
+                override fun onEngineWillDestroy() {
+                    setPlaying(context, null)
+                    NetworkLock.release(context)
+                    if (engine?.get() === flutterEngine) engine = null
+                }
+            })
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "continue_tile").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -42,6 +114,15 @@ object ContinueTile {
                                 )
                             },
                         )
+                        result.success(null)
+                    }
+                    "current" -> {
+                        val book = call.argument<String>("id")?.let {
+                            Book(it, call.argument("episodeId"),
+                                call.argument<String>("title") ?: "",
+                                call.argument<String>("author") ?: "")
+                        }
+                        setCurrent(context, book, call.argument<Boolean>("playing") == true)
                         result.success(null)
                     }
                     "hasArtwork" -> {
@@ -78,8 +159,13 @@ object ContinueTile {
     }
 
     fun setPlaying(context: Context, book: Book?) {
-        if (playing == book) return
-        playing = book
+        setCurrent(context, book, book != null)
+    }
+
+    private fun setCurrent(context: Context, book: Book?, playing: Boolean) {
+        val state = book?.let { Playback(it, playing) }
+        if (playback == state) return
+        playback = state
         requestUpdate(context)
     }
 
