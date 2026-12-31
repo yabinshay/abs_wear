@@ -71,13 +71,16 @@ class ContinueTileService : TileService() {
 
     private fun tile(scope: ProtoLayoutScope, book: ContinueTile.Book?, playing: Boolean,
                      width: Float, height: Float, art: ByteArray?): TileBuilders.Tile {
-        // Full-screen art, with only foreground content constrained to a safe
-        // round-screen chord. Never inset or round the background itself.
-        val size = (minOf(width, height) * 0.86f).coerceIn(120f, 216f)
+        // A wide capsule on the circular display, rather than a rounded square.
+        // Keep the status separate and the larger controls within the safe chord.
+        val shortest = minOf(width, height)
+        val cardWidth = shortest * 0.92f
+        val cardHeight = shortest * 0.70f
         val column = LayoutElementBuilders.Column.Builder()
-            .setWidth(dp(size - 8f))
+            .setWidth(dp(cardWidth - 14f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         val shelf = ContinueTile.shelf(this)
+        val hasBook = book != null && shelf != null
         if (book == null || shelf == null) {
             column.addContent(text(applicationInfo.loadLabel(packageManager).toString(), 16f, WHITE, 2))
             column.addContent(spacer(8f)).addContent(text("›", 28f, WHITE, 1))
@@ -85,41 +88,53 @@ class ContinueTileService : TileService() {
                 .setClickable(ModifiersBuilders.Clickable.Builder()
                     .setId("open").setOnClick(open(null)).build()).build())
         } else {
-            val heading = if (playing) R.string.now_playing else R.string.continue_listening
             val meta = LayoutElementBuilders.Column.Builder()
-                .setWidth(dp(size - 24f))
+                .setWidth(dp(cardWidth - 36f))
                 .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
                 .setModifiers(ModifiersBuilders.Modifiers.Builder()
                     .setClickable(ModifiersBuilders.Clickable.Builder()
                         .setId("open_book").setOnClick(open(book)).build()).build())
-                .addContent(text(getString(heading), 11f, GREY, 1))
-                .addContent(spacer(5f))
                 .addContent(text(book.title, 17f, WHITE, 2))
             if (book.author.isNotEmpty()) {
-                meta.addContent(spacer(2f)).addContent(text(book.author, 11f, GREY, 1))
+                meta.addContent(spacer(3f)).addContent(text(book.author, 12f, GREY, 1))
             }
             column.addContent(meta.build())
-            column.addContent(spacer(10f))
-            val controlSize = ((size - 8f) / 3f).coerceIn(36f, 54f)
+            column.addContent(spacer(11f))
+            val side = (shortest * 0.218f).coerceIn(36f, 50f)
+            val middle = (shortest * 0.25f).coerceIn(44f, 58f)
             val controls = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                .addContent(control(scope, shelf, book, "previous", controlSize, false))
-                .addContent(control(scope, shelf, book, if (playing) "pause" else "play", controlSize, true))
-                .addContent(control(scope, shelf, book, "next", controlSize, false))
+                .addContent(control(scope, shelf, book, "previous", side, false))
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
+                .addContent(control(scope, shelf, book, if (playing) "pause" else "play", middle, true))
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
+                .addContent(control(scope, shelf, book, "next", side, false))
             column.addContent(controls.build())
         }
+        val capsule = LayoutElementBuilders.Box.Builder()
+            .setWidth(dp(cardWidth)).setHeight(dp(cardHeight))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setBackground(background(0xFF252934.toInt(), cardHeight / 2f)).build())
+        if (art != null && hasBook) {
+            capsule.addContent(LayoutElementBuilders.Image.Builder()
+                .setResourceId("cover").setWidth(dp(cardWidth)).setHeight(dp(cardHeight))
+                .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_FIT).build())
+        }
+        capsule.addContent(column.build())
+        val group = LayoutElementBuilders.Column.Builder()
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+        if (hasBook) {
+            group.addContent(text(getString(if (playing) R.string.now_playing else R.string.continue_listening),
+                12f, GREY, 1)).addContent(spacer(6f))
+        }
+        group.addContent(capsule.build())
         val root = LayoutElementBuilders.Box.Builder()
             .setWidth(expand()).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                .setBackground(background(0xFF171A20.toInt(), 0f)).build())
-        if (art != null) {
-            root.addContent(LayoutElementBuilders.Image.Builder()
-                .setResourceId("cover").setWidth(dp(width)).setHeight(dp(height))
-                .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_CROP).build())
-        }
-        root.addContent(column.build())
+            .addContent(group.build())
         return TileBuilders.Tile.Builder()
             .setResourcesVersion("v3-" + TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root.build()))
@@ -145,14 +160,15 @@ class ContinueTileService : TileService() {
         val mods = ModifiersBuilders.Modifiers.Builder()
             .setClickable(action)
             .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(label).build())
-        if (primary) mods.setBackground(background(0xFFE4EAFF.toInt(), size / 2))
+        mods.setBackground(background(
+            if (primary) 0xFFE4EAFF.toInt() else 0x990E131B.toInt(), size / 2))
         return LayoutElementBuilders.Box.Builder()
             .setWidth(dp(size)).setHeight(dp(size))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(mods.build())
             .addContent(LayoutElementBuilders.Image.Builder()
-                .setResourceId(command).setWidth(dp(if (primary) 26f else 24f))
+                .setResourceId(command).setWidth(dp(if (primary) 29f else 24f))
                 .setHeight(dp(if (primary) 26f else 24f)).build())
             .build()
     }
