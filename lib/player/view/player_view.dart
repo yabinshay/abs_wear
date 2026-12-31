@@ -69,7 +69,6 @@ class PlayerViewPage extends StatelessWidget {
         Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const SizedBox(height: 4),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 2.5),
           child: ScrollingText(
@@ -127,7 +126,6 @@ class PlayerViewPage extends StatelessWidget {
             color: const Color(0xFFE4EAFF),
           ),
         ),
-        const SizedBox(height: 5),
         // The round screen's chord down here, at 192 dp.
         SizedBox(
           width: 84,
