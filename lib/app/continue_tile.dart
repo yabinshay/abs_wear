@@ -100,7 +100,7 @@ class ContinueTile {
         return;
       }
       final response = await apiGet(
-        '$serverUrl/api/items/${Uri.encodeComponent(id)}/cover?width=256',
+        '$serverUrl/api/items/${Uri.encodeComponent(id)}/cover?width=320',
         token,
         accept: 'image/webp',
         cover: true,
