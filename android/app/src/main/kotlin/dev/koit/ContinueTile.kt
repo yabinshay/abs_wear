@@ -44,6 +44,18 @@ object ContinueTile {
                         )
                         result.success(null)
                     }
+                    "hasArtwork" -> {
+                        result.success(TileArtwork.has(context, call.argument<String>("scope"), call.argument<String>("id")))
+                    }
+                    "cacheArtwork" -> {
+                        val scope = call.argument<String>("scope")
+                        val id = call.argument<String>("id")
+                        val bytes = call.argument<ByteArray>("bytes")
+                        kotlin.concurrent.thread {
+                            if (TileArtwork.save(context, scope, id, bytes)) requestUpdate(context)
+                            result.success(null)
+                        }
+                    }
                     "refresh" -> {
                         requestUpdate(context)
                         result.success(null)
