@@ -72,6 +72,11 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
+        <!-- Short-lived foreground handoff for user-initiated Tile commands. -->
+        <service android:name=".TileControlService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
         <!-- "Continue listening" tile -->
         <service
             android:name=".ContinueTileService"
