@@ -22,7 +22,7 @@ class BookCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(10),
       child: Image(
         image: ResizeImage(
           ApiImage('$serverUrl/api/items/$bookId/cover?width=$pixels', token),
