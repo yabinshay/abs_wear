@@ -138,6 +138,10 @@ class _LibraryPageState extends State<LibraryPage> {
           scope: _userHash,
           id: books.first.id,
         ));
+        unawaited(ContinueTile.cacheShelfProgress(
+          serverUrl: widget.serverUrl, token: widget.token, shelf: _cacheKey,
+          id: books.first.id, episodeId: books.first.episodeId,
+        ));
       }
       // Online again: send progress made while offline.
       unawaited(

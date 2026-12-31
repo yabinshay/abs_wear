@@ -20,6 +20,9 @@ class NowPlaying extends ChangeNotifier {
   Future<bool> _ready = Future.value(false);
   Timer? _syncTimer;
   StreamSubscription<bool>? _playingSub;
+  TileBook? _tileBook;
+  bool _tilePlaying = false;
+  (bool, int?, int?)? _lastTile;
 
   bool _notifyQueued = false;
 
@@ -96,7 +99,10 @@ class NowPlaying extends ChangeNotifier {
     // Saves each minute; posts every 10th while playing; reconnects offline.
     _syncTimer = Timer.periodic(
       const Duration(minutes: 1),
-      (_) => unawaited(controller.periodicSync()),
+      (_) {
+        unawaited(controller.periodicSync());
+        refreshTile();
+      },
     );
     unawaited(ContinueTile.cacheArtwork(
       serverUrl: serverUrl,
@@ -104,18 +110,44 @@ class NowPlaying extends ChangeNotifier {
       scope: '$serverUrl|$user'.hashCode.toString(),
       id: libraryItemId,
     ));
-    final book = TileBook(
+    _tileBook = TileBook(
       id: controller.libraryItemId,
       episodeId: controller.episodeId,
       title: controller.bookTitle,
       author: controller.bookAuthor,
     );
-    unawaited(ContinueTile.showCurrent(book, playing: controller.player.playing));
-    _playingSub = controller.playingStream.listen(
-      (playing) => unawaited(ContinueTile.showCurrent(book, playing: playing)),
-    );
+    _tilePlaying = controller.player.playing;
+    _lastTile = null;
+    refreshTile();
+    controller.addListener(refreshTile);
+    controller.sleepRemaining.addListener(refreshTile);
+    _playingSub = controller.playingStream.listen((playing) {
+      _tilePlaying = playing;
+      refreshTile();
+    });
     notifyListeners();
     return true;
+  }
+
+  /// Coalesce updates: progress is rounded to 0.1%, timer to whole minutes.
+  /// Publish on seeks, playback changes, timer changes and the existing
+  /// one-minute sync tick rather than waking the watch every second.
+  void refreshTile() {
+    final controller = _controller;
+    final book = _tileBook;
+    if (controller == null || book == null) return;
+    final duration = controller.duration;
+    final position = controller.bookPosition;
+    final progress = duration > 0 && duration.isFinite && position.isFinite
+        ? (position / duration * 1000).clamp(0, 1000).round() : null;
+    final left = controller.tileSleepRemaining;
+    final sleep = left == null ? null : (left.inSeconds / 60).ceil().clamp(1, 60).toInt();
+    final state = (_tilePlaying, progress, sleep);
+    if (_lastTile == state) return;
+    _lastTile = state;
+    unawaited(ContinueTile.showCurrent(book, playing: _tilePlaying,
+      progress: progress == null ? null : progress / 1000,
+      sleepMinutes: sleep));
   }
 
   /// Closes the open book (e.g. on logout), saving its final position.
@@ -129,6 +161,13 @@ class NowPlaying extends ChangeNotifier {
   Future<void> _release() {
     _syncTimer?.cancel();
     _syncTimer = null;
+    if (_tileBook != null) {
+      refreshTile();
+      _controller?.removeListener(refreshTile);
+      _controller?.sleepRemaining.removeListener(refreshTile);
+      _tileBook = null;
+      _lastTile = null;
+    }
     if (_playingSub != null) {
       unawaited(_playingSub!.cancel());
       _playingSub = null;

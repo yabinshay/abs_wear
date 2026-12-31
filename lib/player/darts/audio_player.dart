@@ -335,6 +335,10 @@ class AudioPlayerController extends ChangeNotifier {
   final Stopwatch _sleepClock;
   Duration _sleepTarget = Duration.zero;
 
+  /// Current timer remainder even when the application screen is not visible.
+  Duration? get tileSleepRemaining => _sleepChoice < 0 || _closed
+      ? null : _sleepLeft;
+
   /// Index in [sleepOptions] of the running timer; -1 when off.
   int _sleepChoice = -1;
 

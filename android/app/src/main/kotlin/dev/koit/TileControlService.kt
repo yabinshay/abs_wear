@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.media.AudioManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -47,6 +48,11 @@ class TileControlService : Service() {
             if (pending == 0) main.postDelayed(stop, 500)
             return START_NOT_STICKY
         }
+        if (adjustVolume(this, args["command"])) {
+            ContinueTile.requestUpdate(this)
+            if (pending == 0) main.postDelayed(stop, 500)
+            return START_NOT_STICKY
+        }
         pending++
         ContinueTile.dispatch(applicationContext, args) {
             main.post {
@@ -62,7 +68,21 @@ class TileControlService : Service() {
     companion object {
         private const val CHANNEL = "tile_playback_handoff"
         private const val NOTIFICATION = 9135
-        private val commands = setOf("play", "pause", "previous", "next")
+        private val commands = setOf("play", "pause", "previous", "next", "volume_down", "volume_up", "sleep")
+
+        /** One native media volume step; works even before a player is loaded. */
+        private fun adjustVolume(context: Context, command: String?): Boolean {
+            val direction = when (command) {
+                "volume_down" -> AudioManager.ADJUST_LOWER
+                "volume_up" -> AudioManager.ADJUST_RAISE
+                else -> return false
+            }
+            try {
+                context.getSystemService(AudioManager::class.java)?.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC, direction, 0)
+            } catch (e: RuntimeException) { Log.w("TileControl", "Media volume unavailable", e) }
+            return true
+        }
 
         fun clickId(shelf: String, book: ContinueTile.Book, command: String): String =
             listOf("ctrl", UUID.randomUUID().toString(), command, shelf, book.id, book.episodeId ?: "")
@@ -113,6 +133,10 @@ class TileControlService : Service() {
                 // Android may restrict cold starts for legacy renderers. A running
                 // audio engine can still handle the command without an Activity.
                 if (consume(context, args["nonce"]!!)) {
+                    if (adjustVolume(context, args["command"])) {
+                        ContinueTile.requestUpdate(context)
+                        return
+                    }
                     ContinueTile.dispatch(context, args, existingOnly = true) {
                         ContinueTile.requestUpdate(context)
                     }

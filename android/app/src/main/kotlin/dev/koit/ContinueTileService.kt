@@ -29,14 +29,13 @@ class ContinueTileService : TileService() {
             try {
                 TileControlService.fallback(this, requestParams.currentState.lastClickableId)
                 val book = ContinueTile.selected(this)
-                val playing = book != null && ContinueTile.playback?.let {
-                    it.book == book && it.playing
-                } == true
+                val current = ContinueTile.playback?.takeIf { it.book == book }
+                val playing = current?.playing == true
                 val device = requestParams.deviceConfiguration
                 val width = device.screenWidthDp.takeIf { it > 0 }?.toFloat() ?: 192f
                 val height = device.screenHeightDp.takeIf { it > 0 }?.toFloat() ?: 192f
                 completer.set(tile(requestParams.scope, book, playing, width, height,
-                    TileArtwork.art(this, book?.id)))
+                    TileArtwork.art(this, book?.id), ContinueTile.progress(this, book), current?.sleepMinutes))
             } catch (e: Exception) {
                 completer.setException(e)
             }
@@ -50,7 +49,7 @@ class ContinueTileService : TileService() {
         thread {
             val version = requestParams.version
             val resources = ResourceBuilders.Resources.Builder().setVersion(version)
-            TileArtwork.forVersion(this, version.removePrefix("v4-"))?.let { bytes ->
+            TileArtwork.forVersion(this, version.removePrefix("v7-"))?.let { bytes ->
                 resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
                     .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
                         .setData(bytes).build())
@@ -59,6 +58,9 @@ class ContinueTileService : TileService() {
             mapOf(
                 "play" to R.drawable.tile_play, "pause" to R.drawable.tile_pause,
                 "previous" to R.drawable.tile_previous, "next" to R.drawable.tile_next,
+                "volume_down" to R.drawable.tile_volume_down,
+                "volume_up" to R.drawable.tile_volume_up,
+                "sleep" to R.drawable.tile_sleep,
             ).forEach { (id, drawable) ->
                 resources.addIdToImageMapping(id, ResourceBuilders.ImageResource.Builder()
                     .setAndroidResourceByResId(ResourceBuilders.AndroidImageResourceByResId.Builder()
@@ -70,12 +72,13 @@ class ContinueTileService : TileService() {
     }
 
     private fun tile(scope: ProtoLayoutScope, book: ContinueTile.Book?, playing: Boolean,
-                     width: Float, height: Float, art: ByteArray?): TileBuilders.Tile {
+                     width: Float, height: Float, art: ByteArray?, progress: Float?,
+                     sleepMinutes: Int?): TileBuilders.Tile {
         // A wide capsule on the circular display, rather than a rounded square.
         // Keep brand text separate and the larger controls within the safe chord.
         val shortest = minOf(width, height)
-        val cardWidth = shortest * 0.92f
-        val cardHeight = shortest * 0.70f
+        val cardWidth = shortest * 0.94f
+        val cardHeight = shortest * 0.80f
         val column = LayoutElementBuilders.Column.Builder()
             .setWidth(dp(cardWidth - 14f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -94,14 +97,16 @@ class ContinueTileService : TileService() {
                 .setModifiers(ModifiersBuilders.Modifiers.Builder()
                     .setClickable(ModifiersBuilders.Clickable.Builder()
                         .setId("open_book").setOnClick(open(book)).build()).build())
-                .addContent(text(book.title, 17f, WHITE, 2))
+                .addContent(text(book.title, 14f, WHITE, 1))
             if (book.author.isNotEmpty()) {
-                meta.addContent(spacer(3f)).addContent(text(book.author, 12f, GREY, 1))
+                meta.addContent(text(book.author, 10f, GREY, 1))
             }
             column.addContent(meta.build())
-            column.addContent(spacer(11f))
-            val side = (shortest * 0.218f).coerceIn(36f, 50f)
-            val middle = (shortest * 0.25f).coerceIn(44f, 58f)
+            column.addContent(spacer(3f))
+            column.addContent(progressBar(cardWidth * 0.59f, progress))
+            column.addContent(spacer(4f))
+            val side = (shortest * 0.205f).coerceIn(38f, 48f)
+            val middle = (shortest * 0.235f).coerceIn(44f, 54f)
             val controls = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
                 .addContent(control(scope, shelf, book, "previous", side, false))
@@ -110,6 +115,16 @@ class ContinueTileService : TileService() {
                 .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
                 .addContent(control(scope, shelf, book, "next", side, false))
             column.addContent(controls.build())
+            column.addContent(spacer(4f))
+            val small = (shortest * 0.21f).coerceIn(40f, 46f)
+            val utilities = LayoutElementBuilders.Row.Builder()
+                .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                .addContent(control(scope, shelf, book, "volume_down", small, false))
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
+                .addContent(control(scope, shelf, book, "sleep", small, false, sleepMinutes))
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
+                .addContent(control(scope, shelf, book, "volume_up", small, false))
+            column.addContent(utilities.build())
         }
         val capsule = LayoutElementBuilders.Box.Builder()
             .setWidth(dp(cardWidth)).setHeight(dp(cardHeight))
@@ -141,13 +156,14 @@ class ContinueTileService : TileService() {
             .addContent(header)
             .addContent(capsule.build())
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion("v4-" + TileArtwork.version(art))
+            .setResourcesVersion("v7-" + TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root.build()))
             .build()
     }
 
     private fun control(scope: ProtoLayoutScope, shelf: String, book: ContinueTile.Book,
-                        command: String, size: Float, primary: Boolean): LayoutElementBuilders.Box {
+                        command: String, size: Float, primary: Boolean,
+                        sleepMinutes: Int? = null): LayoutElementBuilders.Box {
         val id = TileControlService.clickId(shelf, book, command)
         val action = scope.clickable(
             pendingIntent = TileControlService.pendingIntent(this, id),
@@ -160,22 +176,50 @@ class ContinueTileService : TileService() {
             "play" -> if (zh) "播放" else "Play"
             "pause" -> if (zh) "暂停" else "Pause"
             "previous" -> if (zh) "上一章" else "Previous chapter"
-            else -> if (zh) "下一章" else "Next chapter"
+            "next" -> if (zh) "下一章" else "Next chapter"
+            "volume_down" -> if (zh) "音量减" else "Volume down"
+            "volume_up" -> if (zh) "音量加" else "Volume up"
+            else -> if (zh) "睡眠定时" else "Sleep timer"
         }
         val mods = ModifiersBuilders.Modifiers.Builder()
             .setClickable(action)
             .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(label).build())
+        val activeTimer = command == "sleep" && sleepMinutes != null
         mods.setBackground(background(
-            if (primary) 0xFFE4EAFF.toInt() else 0x990E131B.toInt(), size / 2))
-        return LayoutElementBuilders.Box.Builder()
+            if (primary || activeTimer) 0xFFE4EAFF.toInt() else 0x990E131B.toInt(), size / 2))
+        val box = LayoutElementBuilders.Box.Builder()
             .setWidth(dp(size)).setHeight(dp(size))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(mods.build())
-            .addContent(LayoutElementBuilders.Image.Builder()
-                .setResourceId(command).setWidth(dp(if (primary) 29f else 24f))
-                .setHeight(dp(if (primary) 29f else 24f)).build())
-            .build()
+        if (activeTimer) {
+            box.addContent(text(if (zh) "${sleepMinutes}分" else "${sleepMinutes}m",
+                12f, 0xFF131A27.toInt(), 1))
+        } else {
+            val iconSize = if (primary) 27f else if (command == "previous" || command == "next") 23f else 21f
+            box.addContent(LayoutElementBuilders.Image.Builder().setResourceId(command)
+                .setWidth(dp(iconSize)).setHeight(dp(iconSize)).build())
+        }
+        return box.build()
+    }
+
+    private fun progressBar(width: Float, value: Float?): LayoutElementBuilders.Box {
+        val percent = value?.coerceIn(0f, 1f)
+        val description = if (percent == null) "" else "${(percent * 100).toInt()}%"
+        val box = LayoutElementBuilders.Box.Builder()
+            .setWidth(dp(width)).setHeight(dp(4f))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setBackground(background(0x65FFFFFF, 2f))
+                .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(description).build()).build())
+        if (percent != null && percent > 0f) {
+            box.addContent(LayoutElementBuilders.Box.Builder()
+                .setWidth(dp((width * percent).coerceIn(2f, width))).setHeight(dp(4f))
+                .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                    .setBackground(background(0xFFE4EAFF.toInt(), 2f)).build()).build())
+        }
+        return box.build()
     }
 
     private fun background(color: Int, radius: Float) = ModifiersBuilders.Background.Builder()

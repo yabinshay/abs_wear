@@ -29,7 +29,7 @@ abstract final class TilePlayback {
       final episode = args['episodeId'] as String?;
       final shelf = args['shelf'] as String?;
       if (id == null || id.isEmpty || shelf == null ||
-          !const {'play', 'pause', 'previous', 'next'}.contains(command)) {
+          !const {'play', 'pause', 'previous', 'next', 'sleep'}.contains(command)) {
         return false;
       }
       final prefs = await SharedPreferences.getInstance();
@@ -82,12 +82,10 @@ abstract final class TilePlayback {
           }
         case 'next':
           await active.seekToNextChapter();
+        case 'sleep':
+          active.cycleSleepTimer();
       }
-      await ContinueTile.showCurrent(
-        TileBook(id: active.libraryItemId, episodeId: active.episodeId,
-            title: active.bookTitle, author: active.bookAuthor),
-        playing: active.player.playing,
-      );
+      owner.refreshTile();
       return true;
     } on Object {
       // The tile can be tapped offline, after logout or during engine startup.

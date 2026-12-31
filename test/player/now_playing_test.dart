@@ -165,6 +165,16 @@ void main() {
     controller.setup.complete(true);
     await first.ready;
     controller.isLoaded = true;
+    controller.duration = 20;
+    final updates = <Map<Object?, Object?>>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(ContinueTile.channel, (call) async {
+      if (call.method == 'current' && call.arguments is Map) {
+        updates.add(Map<Object?, Object?>.from(call.arguments as Map));
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(ContinueTile.channel, null));
     TilePlayback.initialize();
     Future<void> command(String command, {String id = 'li_1'}) =>
         simulatePlatformCall(TilePlayback.channel.name, 'control', {
@@ -178,6 +188,17 @@ void main() {
     expect(controller.lastSeek, 0);
     await command('next');
     expect(controller.nextCalls, 1);
+    expect(updates.last['progress'], 0.75);
+    for (final minutes in [15, 30, 45, 60]) {
+      await command('sleep');
+      expect(controller.sleepRemaining.value, Duration(minutes: minutes));
+      expect(updates.last['sleepMinutes'], minutes);
+    }
+    await command('sleep');
+    expect(controller.sleepRemaining.value, isNull);
+    expect(updates.last.containsKey('sleepMinutes'), isFalse);
+    await command('sleep', id: 'stale_book');
+    expect(controller.sleepRemaining.value, isNull);
     await command('play', id: 'stale_book');
     expect(controller.tilePlaying, isFalse);
     expect(nowPlaying.controller, same(controller));

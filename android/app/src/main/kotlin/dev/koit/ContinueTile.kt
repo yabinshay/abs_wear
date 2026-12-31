@@ -10,6 +10,7 @@ import androidx.wear.tiles.TileService
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /** The "Continue listening" tile's link to Dart: the book a tap asked for, and tile refreshes. */
@@ -20,7 +21,8 @@ object ContinueTile {
     private var channel: MethodChannel? = null
     private var pending: Map<String, String?>? = null
 
-    data class Playback(val book: Book, val playing: Boolean)
+    data class Playback(val book: Book, val playing: Boolean, val progress: Float? = null,
+                        val sleepMinutes: Int? = null)
 
     @Volatile
     var playback: Playback? = null
@@ -122,7 +124,24 @@ object ContinueTile {
                                 call.argument<String>("title") ?: "",
                                 call.argument<String>("author") ?: "")
                         }
-                        setCurrent(context, book, call.argument<Boolean>("playing") == true)
+                        setCurrent(context, book, call.argument<Boolean>("playing") == true,
+                            call.argument<Number>("progress")?.toFloat(), call.argument<Number>("sleepMinutes")?.toInt())
+                        result.success(null)
+                    }
+                    "supportsProgress" -> result.success(true)
+                    "cacheProgress" -> {
+                        val key = call.argument<String>("shelf")
+                        val id = call.argument<String>("id")
+                        val ratio = call.argument<Number>("progress")?.toFloat()
+                        if (key != null && key == shelf(context) && id != null &&
+                            ratio != null && ratio.isFinite()) {
+                            val book = Book(id, call.argument("episodeId"), "", "")
+                            // Live playback is authoritative, never overwrite its reading.
+                            if (playback?.book?.let { it.id == book.id && it.episodeId == book.episodeId } != true) {
+                                storeProgress(context, key, book, ratio, "shelf")
+                                requestUpdate(context)
+                            }
+                        }
                         result.success(null)
                     }
                     "hasArtwork" -> {
@@ -162,11 +181,40 @@ object ContinueTile {
         setCurrent(context, book, book != null)
     }
 
-    private fun setCurrent(context: Context, book: Book?, playing: Boolean) {
-        val state = book?.let { Playback(it, playing) }
+    private fun setCurrent(context: Context, book: Book?, playing: Boolean,
+                           progress: Float? = null, sleepMinutes: Int? = null) {
+        val ratio = progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        val state = book?.let { Playback(it, playing, ratio, sleepMinutes?.coerceIn(1, 60)) }
         if (playback == state) return
         playback = state
+        val key = shelf(context)
+        if (book != null && key != null && ratio != null) storeProgress(context, key, book, ratio, "current")
         requestUpdate(context)
+    }
+
+    // Two bounded snapshots, scoped to the authenticated shelf and book/episode.
+    private fun storeProgress(context: Context, key: String, book: Book, ratio: Float, slot: String) {
+        context.getSharedPreferences("tile_progress", Context.MODE_PRIVATE).edit().putString(slot,
+            JSONObject().put("shelf", key).put("id", book.id)
+                .put("episode", book.episodeId ?: "").put("ratio", ratio.coerceIn(0f, 1f).toDouble())
+                .put("updated", System.currentTimeMillis()).toString()).apply()
+    }
+
+    fun progress(context: Context, book: Book?): Float? {
+        val key = shelf(context) ?: return null
+        if (book == null) return null
+        val live = playback
+        if (live != null && live.book == book && live.progress != null) return live.progress
+        val prefs = context.getSharedPreferences("tile_progress", Context.MODE_PRIVATE)
+        return listOf("current", "shelf").mapNotNull { slot ->
+            try {
+                val o = JSONObject(prefs.getString(slot, null) ?: return@mapNotNull null)
+                if (o.optString("shelf") != key || o.optString("id") != book.id ||
+                    o.optString("episode") != (book.episodeId ?: "")) null
+                else o.optDouble("ratio").toFloat().takeIf { it.isFinite() }
+                    ?.let { o.optLong("updated") to it.coerceIn(0f, 1f) }
+            } catch (_: Exception) { null }
+        }.maxByOrNull { it.first }?.second
     }
 
     fun requestUpdate(context: Context) {

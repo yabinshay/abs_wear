@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:abs_wear/library/data/library_api.dart';
 import 'package:flutter/services.dart';
@@ -120,6 +121,40 @@ class ContinueTile {
     }
   }
 
+  // Obtain the selected shelf book's server progress without blocking the
+  // library. Native capability probing avoids extra requests on other platforms.
+  static Future<void> cacheShelfProgress({
+    required String serverUrl, required String token, required String shelf,
+    required String id, String? episodeId,
+  }) async {
+    try {
+      if (await channel.invokeMethod<bool>('supportsProgress') != true) return;
+      final path = [id, if (episodeId != null) episodeId]
+          .map(Uri.encodeComponent).join('/');
+      final response = await apiGet('$serverUrl/api/me/progress/$path', token);
+      double? progress;
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final ratio = json['progress'];
+        if (ratio is num) {
+          progress = ratio.toDouble();
+        } else if (json['duration'] is num && json['currentTime'] is num) {
+          final duration = (json['duration'] as num).toDouble();
+          if (duration > 0) progress = (json['currentTime'] as num) / duration;
+        }
+      } else if (response.statusCode == 404) {
+        progress = 0;
+      }
+      if (progress == null || !progress.isFinite) return;
+      await channel.invokeMethod<void>('cacheProgress', {
+        'shelf': shelf, 'id': id, 'episodeId': episodeId,
+        'progress': progress.clamp(0.0, 1.0).toDouble(),
+      });
+    } on Object {
+      // Offline or a server without media progress: retain the saved snapshot.
+    }
+  }
+
   static TileBook? _playing;
 
   /// Shows [book] as "Now playing", or the shelf again when null.
@@ -144,7 +179,9 @@ class ContinueTile {
   }
 
   /// Keep the open book on the tile when paused, with its real playback state.
-  static Future<void> showCurrent(TileBook? book, {bool playing = false}) async {
+  static Future<void> showCurrent(TileBook? book, {
+    bool playing = false, double? progress, int? sleepMinutes,
+  }) async {
     try {
       await channel.invokeMethod<void>(
         'current',
@@ -156,6 +193,8 @@ class ContinueTile {
                 'title': book.title,
                 'author': book.author,
                 'playing': playing,
+                if (progress != null) 'progress': progress,
+                if (sleepMinutes != null) 'sleepMinutes': sleepMinutes,
               },
       );
     } on Exception {
