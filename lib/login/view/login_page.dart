@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:abs_wear/app/continue_tile.dart';
 import 'package:abs_wear/app/toast.dart';
 import 'package:abs_wear/app/view/crown_scrollbar.dart';
+import 'package:abs_wear/app/view/native_watch_keyboard.dart';
 import 'package:abs_wear/l10n/l10n.dart';
 import 'package:abs_wear/library/data/json_cache.dart';
 import 'package:abs_wear/library/data/library_api.dart';
@@ -1034,6 +1035,13 @@ class LoginPageState extends State<LoginPage> {
           contextMenuBuilder: null, // Cut off on a round screen.
           strutStyle: StrutStyle.fromTextStyle(theme.textTheme.labelSmall!),
           controller: serverUrlController,
+          readOnly: useNativeWatchKeyboard,
+          onTap: useNativeWatchKeyboard
+              ? () => unawaited(editNativeWatchText(
+                    context, serverUrlController,
+                    label: l10n.serverUrlLabel, kind: 'url',
+                  ))
+              : null,
           decoration: InputDecoration(
             labelStyle: theme.textTheme.labelSmall,
             prefixStyle: theme.textTheme.labelSmall,
@@ -1111,6 +1119,13 @@ class LoginPageState extends State<LoginPage> {
           contextMenuBuilder: null, // Cut off on a round screen.
           strutStyle: StrutStyle.fromTextStyle(theme.textTheme.labelSmall!),
           controller: usernameController,
+          readOnly: useNativeWatchKeyboard,
+          onTap: useNativeWatchKeyboard
+              ? () => unawaited(editNativeWatchText(
+                    context, usernameController,
+                    label: l10n.usernameLabel, kind: 'text',
+                  ))
+              : null,
           decoration: InputDecoration(
             labelText: l10n.usernameLabel,
             labelStyle: theme.textTheme.labelSmall,
@@ -1155,6 +1170,13 @@ class LoginPageState extends State<LoginPage> {
           contextMenuBuilder: null, // Cut off on a round screen.
           strutStyle: StrutStyle.fromTextStyle(theme.textTheme.labelSmall!),
           controller: passwordController,
+          readOnly: useNativeWatchKeyboard,
+          onTap: useNativeWatchKeyboard
+              ? () => unawaited(editNativeWatchText(
+                    context, passwordController,
+                    label: l10n.passwordLabel, kind: 'password',
+                  ))
+              : null,
           decoration: InputDecoration(
             labelText: l10n.passwordLabel,
             labelStyle: theme.textTheme.labelSmall,
@@ -1306,6 +1328,21 @@ class LoginPageState extends State<LoginPage> {
             contextMenuBuilder: null, // Cut off on a round screen.
             strutStyle: StrutStyle.fromTextStyle(small),
             controller: _ssoInputs[field],
+            readOnly: useNativeWatchKeyboard,
+            onTap: useNativeWatchKeyboard
+                ? () => unawaited(editNativeWatchText(
+                      context, _ssoInputs[field]!,
+                      label: switch (field!) {
+                        SsoField.username => l10n.usernameLabel,
+                        SsoField.email => l10n.emailLabel,
+                        SsoField.password => l10n.passwordLabel,
+                        SsoField.code => l10n.ssoCodeLabel,
+                      },
+                      kind: field == SsoField.password
+                          ? 'password'
+                          : field == SsoField.email ? 'email' : 'text',
+                    ))
+                : null,
             decoration: InputDecoration(
               labelText: switch (field!) {
                 SsoField.username => l10n.usernameLabel,

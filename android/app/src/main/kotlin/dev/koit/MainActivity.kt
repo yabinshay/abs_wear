@@ -75,6 +75,18 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "abs_wear/native_text")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "edit") {
+                    NativeWatchText.edit(
+                        this,
+                        call.argument<String>("text").orEmpty(),
+                        call.argument<String>("label").orEmpty(),
+                        call.argument<String>("kind").orEmpty(),
+                        result,
+                    )
+                } else result.notImplemented()
+            }
         ambientChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ambient_mode")
         val context = applicationContext
         // Crown turns for Dart's crownTurns stream: true when clockwise.

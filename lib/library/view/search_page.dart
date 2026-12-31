@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:abs_wear/app/view/crown_scrollbar.dart';
+import 'package:abs_wear/app/view/native_watch_keyboard.dart';
 import 'package:abs_wear/app/view/round_title.dart';
 import 'package:abs_wear/l10n/l10n.dart';
 import 'package:abs_wear/library/data/library_api.dart';
@@ -76,6 +77,25 @@ class _SearchPageState extends State<SearchPage> {
 
   /// Bumped per search; replies for older searches are dropped.
   int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (useNativeWatchKeyboard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_editQuery());
+      });
+    }
+  }
+
+  Future<void> _editQuery() async {
+    final confirmed = await editNativeWatchText(
+      context, _queryController,
+      label: context.l10n.searchLabel,
+      kind: 'search',
+    );
+    if (mounted && confirmed) await _search();
+  }
 
   @override
   void dispose() {
@@ -163,7 +183,9 @@ class _SearchPageState extends State<SearchPage> {
           children: [
             TextField(
               controller: _queryController,
-              autofocus: true,
+              autofocus: !useNativeWatchKeyboard,
+              readOnly: useNativeWatchKeyboard,
+              onTap: useNativeWatchKeyboard ? () => unawaited(_editQuery()) : null,
               enableInteractiveSelection: false,
               contextMenuBuilder: null, // Cut off on a round screen.
               style: theme.textTheme.labelSmall,
