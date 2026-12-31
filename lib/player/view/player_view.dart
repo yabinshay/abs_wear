@@ -50,9 +50,9 @@ class PlayerViewPage extends StatelessWidget {
         if (controller.libraryItemId.isNotEmpty)
           Image(
             image: ResizeImage(ApiImage(
-              '${controller.serverUrl}/api/items/${controller.libraryItemId}/cover?width=256',
+              '${controller.serverUrl}/api/items/${controller.libraryItemId}/cover?width=384',
               controller.token,
-            ), width: 256),
+            ), width: 384),
             fit: BoxFit.cover,
             excludeFromSemantics: true,
             errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF15171C)),
@@ -62,7 +62,7 @@ class PlayerViewPage extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xBF000000), Color(0x99000000), Color(0xF5000000)],
+              colors: [Color(0x77000000), Color(0x88000000), Color(0xCC000000)],
             ),
           ),
         ),
