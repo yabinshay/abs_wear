@@ -1,9 +1,6 @@
 name: Build OneUI Wear APK
 on:
   workflow_dispatch:
-  push:
-    branches: [oneui-wear]
-    paths-ignore: ['**.md']
 permissions:
   contents: read
 jobs:
