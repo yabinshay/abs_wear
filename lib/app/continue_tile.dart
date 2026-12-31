@@ -100,8 +100,9 @@ class ContinueTile {
       if (await channel.invokeMethod<bool>('hasArtwork', args) != false) {
         return;
       }
+      for (final width in [320, 160]) {
       final response = await apiGet(
-        '$serverUrl/api/items/${Uri.encodeComponent(id)}/cover?width=320',
+        '$serverUrl/api/items/${Uri.encodeComponent(id)}/cover?width=$width',
         token,
         accept: 'image/webp',
         cover: true,
@@ -109,10 +110,12 @@ class ContinueTile {
       if (response.statusCode == 200 &&
           response.bodyBytes.isNotEmpty &&
           response.bodyBytes.length <= 1024 * 1024) {
-        await channel.invokeMethod<void>('cacheArtwork', {
+        final saved = await channel.invokeMethod<bool>('cacheArtwork', {
           ...args,
           'bytes': response.bodyBytes,
         });
+        if (saved == true) return;
+      }
       }
     } on Object {
       // Offline, missing artwork or a non-Wear test platform.

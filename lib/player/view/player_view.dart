@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:abs_wear/ambient_mode/ambient_mode.dart';
 import 'package:abs_wear/app/app_visibility.dart';
+import 'package:abs_wear/app/continue_tile.dart';
+import 'package:abs_wear/app/toast.dart';
+import 'package:abs_wear/player/darts/tile_playback.dart';
 import 'package:abs_wear/l10n/l10n.dart';
 import 'package:abs_wear/library/view/api_image.dart';
 import 'package:abs_wear/player/components/scrolling_text.dart';
@@ -66,134 +69,128 @@ class PlayerViewPage extends StatelessWidget {
             ),
           ),
         ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final center = constraints.maxHeight / 2;
-            final progressWidth = (constraints.maxWidth * 0.32).clamp(48.0, 72.0).toDouble();
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                // Book metadata occupies the upper half without shifting the
-                // main control. The play button stays at the display center.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: (center - 24).clamp(0.0, center).toDouble(),
-                  child: Align(
-                    alignment: const Alignment(0, 0.4),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 2.5),
-                          child: ScrollingText(
-                            text: controller.bookTitle,
-                            style: theme.textTheme.labelMedium!.copyWith(
-                              fontWeight: FontWeight.w700, color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 30),
-                          child: ScrollingText(
-                            text: controller.chapterName,
-                            style: theme.textTheme.labelSmall!,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: context.l10n.previousChapter,
-                          icon: const Icon(Icons.skip_previous),
-                          onPressed: () => unawaited(controller.seekToPreviousChapter()),
-                        ),
-                      ),
-                      SizedBox.square(
-                        dimension: 48,
-                        child: _PlayPauseButton(controller: controller),
-                      ),
-                      SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: context.l10n.nextChapter,
-                          icon: const Icon(Icons.skip_next),
-                          onPressed: () => unawaited(controller.seekToNextChapter()),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Place progress and time between the two 10-second buttons.
-                // All controls fit the lower chord even on a 192 dp watch,
-                // while their hit areas stay clear of the main buttons.
-                Positioned(
-                  top: center + 24,
-                  left: 0,
-                  right: 0,
-                  height: 48,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: context.l10n.back10,
-                          icon: const Icon(Icons.replay_10_rounded),
-                          onPressed: () => unawaited(controller.seekRelative(-10)),
-                        ),
-                      ),
-                      SizedBox(
-                        width: progressWidth,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            LinearProgressIndicator(
-                              value: progress,
-                              minHeight: 3,
-                              borderRadius: BorderRadius.circular(3),
-                              backgroundColor: Colors.white24,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(height: 4),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: TimeLeftWidget(
-                                timeLeft: controller.timeLeft,
-                                style: theme.textTheme.labelSmall!,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: context.l10n.forward10,
-                          icon: const Icon(Icons.forward_10_rounded),
-                          onPressed: () => unawaited(controller.seekRelative(10)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        LayoutBuilder(builder: (context, box) {
+          final unit = box.biggest.shortestSide / 480;
+          final zh = Localizations.localeOf(context).languageCode == 'zh';
+          final paused = controller.toggleWouldPlay;
+          Widget band(double y, double height, Widget child) => Positioned(
+            left: 0, right: 0, top: (y - height / 2) * unit,
+            height: height * unit, child: Center(child: child),
+          );
+          Widget arrow(int step) {
+            final forward = step > 0;
+            return IconButton.filled(
+              style: IconButton.styleFrom(backgroundColor: Colors.black45,
+                  foregroundColor: Colors.white, padding: EdgeInsets.zero),
+              tooltip: paused
+                  ? (forward ? (zh ? '下一本' : 'Next book') : (zh ? '上一本' : 'Previous book'))
+                  : (forward ? context.l10n.nextChapter : context.l10n.previousChapter),
+              icon: Icon(forward ? Icons.skip_next_rounded : Icons.skip_previous_rounded),
+              onLongPress: () => unawaited(controller.seekRelative(forward ? 10 : -10)),
+              onPressed: () async {
+                final ok = await TilePlayback.arrow(controller, step);
+                if (!ok && context.mounted) {
+                  await showToast(zh ? '暂无可切换的书籍' : 'No other book available');
+                }
+              },
             );
-          },
-        ),
+          }
+
+          return Stack(children: [
+            band(45, 54, const _VolumeReadout()),
+            band(96, 48, Padding(
+              padding: EdgeInsets.symmetric(horizontal: 78 * unit),
+              child: ScrollingText(text: controller.bookTitle,
+                style: theme.textTheme.labelMedium!.copyWith(fontWeight: FontWeight.w700, color: Colors.white)),
+            )),
+            band(143, 40, Padding(
+              padding: EdgeInsets.symmetric(horizontal: 56 * unit),
+              child: ScrollingText(text: [
+                if (paused) zh ? '换书' : 'Books',
+                if (controller.chapterName.isNotEmpty) controller.chapterName,
+              ].join(' · '), style: theme.textTheme.labelSmall!),
+            )),
+            band(240, 120, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              SizedBox.square(dimension: 100 * unit, child: arrow(-1)),
+              SizedBox(width: 18 * unit),
+              SizedBox.square(dimension: 118 * unit, child: Stack(
+                fit: StackFit.expand, children: [
+                  _PlayPauseButton(controller: controller),
+                  IgnorePointer(child: Padding(padding: EdgeInsets.all(10 * unit),
+                    child: CircularProgressIndicator(value: progress, color: Colors.white,
+                      backgroundColor: Colors.white24, strokeCap: StrokeCap.round, strokeWidth: 7 * unit))),
+                ],
+              )),
+              SizedBox(width: 18 * unit),
+              SizedBox.square(dimension: 100 * unit, child: arrow(1)),
+            ])),
+            band(322, 42, FittedBox(fit: BoxFit.scaleDown, child: TimeLeftWidget(
+                timeLeft: controller.timeLeft, style: theme.textTheme.labelSmall!))),
+            band(382, 84, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (final step in [-1, 0, 1])
+                SizedBox(width: 95 * unit, child: IconButton(
+                  padding: EdgeInsets.zero, iconSize: 47 * unit,
+                  tooltip: step == 0 ? (zh ? '睡眠定时' : 'Sleep timer')
+                      : step < 0 ? (zh ? '音量减' : 'Volume down') : (zh ? '音量加' : 'Volume up'),
+                  icon: step != 0
+                      ? Icon(step < 0 ? Icons.volume_down_rounded : Icons.volume_up_rounded)
+                      : ValueListenableBuilder<Duration?>(
+                          valueListenable: controller.sleepRemaining,
+                          builder: (context, left, _) => left == null
+                              ? const Icon(Icons.bedtime_rounded)
+                              : FittedBox(child: Text('${(left.inSeconds / 60).ceil()}${zh ? "分" : "m"}',
+                                  style: theme.textTheme.labelSmall)),
+                        ),
+                  onPressed: step == 0 ? controller.cycleSleepTimer
+                      : () => unawaited(_VolumeReadout.adjust(step)),
+                )),
+            ])),
+          ]);
+        }),
       ],
     );
   }
+}
+
+class _VolumeReadout extends StatefulWidget {
+  const _VolumeReadout();
+  static final level = ValueNotifier<int?>(null);
+  static Future<void> adjust(int step) async {
+    try {
+      level.value = await ContinueTile.channel.invokeMethod<int>('mediaVolume', {
+        if (step != 0) 'command': step > 0 ? 'volume_up' : 'volume_down',
+      });
+    } on Object {
+      level.value = null;
+    }
+  }
+
+  @override
+  State<_VolumeReadout> createState() => _VolumeReadoutState();
+}
+
+class _VolumeReadoutState extends State<_VolumeReadout> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_VolumeReadout.adjust(0));
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_VolumeReadout.adjust(0));
+  }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int?>(
+    valueListenable: _VolumeReadout.level,
+    builder: (context, level, _) => Text(level == null ? 'ABS' : '♪  $level%',
+        style: Theme.of(context).textTheme.labelSmall),
+  );
 }
 
 /// Shows [child], or [PlayerAmbientView] while ambient (unbuilding [child]).
@@ -390,8 +387,9 @@ class _PlayPauseButton extends StatelessWidget {
         final playing = state?.playing ?? false;
         return IconButton.filled(
           style: IconButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: Colors.black,
+            backgroundColor: Colors.black54,
+            foregroundColor: Colors.white,
+            padding: EdgeInsets.zero,
             minimumSize: const Size(48, 48),
           ),
           tooltip: playing ? context.l10n.pause : context.l10n.play,

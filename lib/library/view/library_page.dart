@@ -110,6 +110,10 @@ class _LibraryPageState extends State<LibraryPage> {
             .map(ShelfBook.fromCache)
             .toList();
       });
+      if (_books!.isNotEmpty) {
+        unawaited(ContinueTile.cacheArtwork(serverUrl: widget.serverUrl, token: widget.token,
+          scope: _userHash, id: _books!.first.id));
+      }
     }
     await _refresh();
   }

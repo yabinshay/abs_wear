@@ -43,7 +43,7 @@ class TileControlService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (args == null || !matches(this, args) || !consume(this, args["nonce"]!!)) {
+        if (args == null || !matches(this, args) || (!isVolume(args["command"]) && !consume(this, args["nonce"]!!))) {
             ContinueTile.requestUpdate(this)
             if (pending == 0) main.postDelayed(stop, 500)
             return START_NOT_STICKY
@@ -71,15 +71,32 @@ class TileControlService : Service() {
         private val commands = setOf("play", "pause", "previous", "next", "volume_down", "volume_up", "sleep")
 
         /** One native media volume step; works even before a player is loaded. */
-        private fun adjustVolume(context: Context, command: String?): Boolean {
+        private fun isVolume(command: String?) = command == "volume_up" || command == "volume_down"
+
+        fun volume(context: Context): Int? = try {
+            val audio = context.getSystemService(AudioManager::class.java)
+            val stream = AudioManager.STREAM_MUSIC
+            if (audio == null) null else (audio.getStreamVolume(stream) * 100f / audio.getStreamMaxVolume(stream).coerceAtLeast(1) + 0.5f).toInt()
+        } catch (_: RuntimeException) { null }
+
+        fun adjustVolume(context: Context, command: String?): Boolean {
             val direction = when (command) {
                 "volume_down" -> AudioManager.ADJUST_LOWER
                 "volume_up" -> AudioManager.ADJUST_RAISE
                 else -> return false
             }
             try {
-                context.getSystemService(AudioManager::class.java)?.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC, direction, 0)
+                val audio = context.getSystemService(AudioManager::class.java) ?: return true
+                val stream = AudioManager.STREAM_MUSIC
+                val old = audio.getStreamVolume(stream)
+                val target = (old + direction).coerceIn(0, audio.getStreamMaxVolume(stream))
+                if (audio.isVolumeFixed) {
+                    audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI)
+                } else {
+                    audio.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI)
+                }
+                val app = context.applicationContext
+                Handler(Looper.getMainLooper()).postDelayed({ ContinueTile.requestUpdate(app) }, 350)
             } catch (e: RuntimeException) { Log.w("TileControl", "Media volume unavailable", e) }
             return true
         }
@@ -91,7 +108,7 @@ class TileControlService : Service() {
         fun pendingIntent(context: Context, click: String): PendingIntent =
             PendingIntent.getForegroundService(context, click.hashCode(),
                 Intent(context, TileControlService::class.java).setData(Uri.parse("abs-tile:" + Uri.encode(click))),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+                PendingIntent.FLAG_IMMUTABLE or (if (isVolume(parseClick(click)?.get("command"))) 0 else PendingIntent.FLAG_ONE_SHOT))
 
         private fun parse(data: String?): Map<String, String?>? {
             if (data == null || !data.startsWith("abs-tile:")) return null
@@ -126,6 +143,10 @@ class TileControlService : Service() {
             if (!matches(context, args)) return
             val prefs = context.getSharedPreferences("tile_controls", Context.MODE_PRIVATE)
             if (args["nonce"] in prefs.getString("seen", "")!!.split(",")) return
+            if (isVolume(args["command"])) {
+                if (consume(context, args["nonce"]!!)) adjustVolume(context, args["command"])
+                return
+            }
             try {
                 context.startForegroundService(Intent(context, TileControlService::class.java)
                     .setData(Uri.parse("abs-tile:" + Uri.encode(click))))

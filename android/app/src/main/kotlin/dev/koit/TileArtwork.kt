@@ -17,8 +17,8 @@ import java.security.MessageDigest
 
 /** Small persisted thumbnails, scoped to the signed-in account. No network or tokens in the tile. */
 internal object TileArtwork {
-    private const val WIDTH = 320
-    private const val HEIGHT = 231
+    const val WIDTH = 256
+    const val HEIGHT = 185
     private const val MAX_FILES = 12
     private const val MAX_BYTES = 1024 * 1024
 
@@ -35,7 +35,7 @@ internal object TileArtwork {
     private fun dir(context: Context) = File(context.filesDir, "tile_artwork").apply { mkdirs() }
 
     private fun file(context: Context, scope: String, id: String) =
-        File(dir(context), scope + "_capsule8_" + digest(id.toByteArray()) + ".png")
+        File(dir(context), scope + "_capsule9_" + digest(id.toByteArray()) + ".png")
 
     private fun previousFile(context: Context, scope: String, id: String) =
         File(dir(context), scope + "_oval_" + digest(id.toByteArray()) + ".png")
@@ -81,6 +81,7 @@ internal object TileArtwork {
             BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         val output = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
+        canvas.drawColor(android.graphics.Color.BLACK)
         val rect = RectF(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat())
         val radius = HEIGHT / 2f
         canvas.clipPath(Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) })
@@ -94,7 +95,7 @@ internal object TileArtwork {
         bitmap.recycle()
         if (shade) canvas.drawRect(rect, Paint().apply {
             shader = LinearGradient(0f, 0f, 0f, HEIGHT.toFloat(),
-                intArrayOf(0x85000000.toInt(), 0x89000000.toInt(), 0xB5000000.toInt()),
+                intArrayOf(0x66000000, 0x71000000, 0x99000000.toInt()),
                 floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
         })
         val out = ByteArrayOutputStream()
@@ -108,20 +109,31 @@ internal object TileArtwork {
         val scope = activeScope(context)
         if (scope == null || id == null) null else
             file(context, scope, id).takeIf { it.isFile }?.readBytes()
+                ?: File(dir(context), scope + "_capsule8_" + digest(id.toByteArray()) + ".png").takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
                 ?: File(dir(context), scope + "_capsule7_" + digest(id.toByteArray()) + ".png").takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
                 ?: previousFile(context, scope, id).takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
                 ?: legacyFile(context, scope, id).takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
     } catch (_: Exception) { null }
 
-    fun version(bytes: ByteArray?) = if (bytes == null) "art-v8-none" else "art-v8-" + digest(bytes)
+    fun pixels(bytes: ByteArray): ByteArray? {
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val bitmap = decoded.copy(Bitmap.Config.RGB_565, false) ?: return null
+        val buffer = java.nio.ByteBuffer.allocate(bitmap.byteCount)
+        bitmap.copyPixelsToBuffer(buffer)
+        bitmap.recycle()
+        decoded.recycle()
+        return buffer.array()
+    }
+
+    fun version(bytes: ByteArray?) = if (bytes == null) "art-v9-none" else "art-v9-" + digest(bytes)
 
     @Synchronized
     fun forVersion(context: Context, version: String): ByteArray? = try {
         val scope = activeScope(context)
-        if (scope == null || version == "art-v1-none") null
+        if (scope == null || version == "art-v9-none") null
         else dir(context).listFiles()?.asSequence()
             ?.filter { it.name.startsWith(scope + "_") && it.extension == "png" }
-            ?.mapNotNull { if (it.name.contains("_capsule8_")) it.readBytes() else render(it.readBytes(), shade = false) }
+            ?.mapNotNull { if (it.name.contains("_capsule9_")) it.readBytes() else render(it.readBytes(), shade = false) }
             ?.firstOrNull { this.version(it) == version }
     } catch (_: Exception) { null }
 }

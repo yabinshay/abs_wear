@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:abs_wear/app/continue_tile.dart';
+import 'package:abs_wear/library/data/library_api.dart';
 import 'package:abs_wear/library/view/library_page.dart';
 import 'package:abs_wear/player/darts/audio_player.dart';
 import 'package:abs_wear/player/darts/now_playing.dart';
@@ -182,10 +183,12 @@ void main() {
         });
     await command('play');
     expect(controller.tilePlaying, isTrue);
-    await command('pause');
-    expect(controller.tilePlaying, isFalse);
     await command('previous');
     expect(controller.lastSeek, 0);
+    await command('next');
+    expect(controller.nextCalls, 1);
+    await command('pause');
+    expect(controller.tilePlaying, isFalse);
     await command('next');
     expect(controller.nextCalls, 1);
     expect(updates.last['progress'], 0.75);
@@ -202,6 +205,15 @@ void main() {
     await command('play', id: 'stale_book');
     expect(controller.tilePlaying, isFalse);
     expect(nowPlaying.controller, same(controller));
+  });
+
+  test('paused shelf arrows wrap, and never reopen the only book', () {
+    const a = ShelfBook(id: 'a', title: 'A', author: '');
+    const b = ShelfBook(id: 'b', title: 'B', author: '');
+    expect(TilePlayback.neighbor([a, b], 'a', null, -1), b);
+    expect(TilePlayback.neighbor([a, b], 'b', null, 1), a);
+    expect(TilePlayback.neighbor([a], 'a', null, 1), isNull);
+    expect(TilePlayback.neighbor([], 'a', null, 1), isNull);
   });
 
   test('opening the playing book again attaches to it', () async {

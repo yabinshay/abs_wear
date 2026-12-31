@@ -128,6 +128,11 @@ object ContinueTile {
                             call.argument<Number>("progress")?.toFloat(), call.argument<Number>("sleepMinutes")?.toInt(), call.argument<String>("chapter"))
                         result.success(null)
                     }
+                    "mediaVolume" -> {
+                        val command = call.argument<String>("command")
+                        if (command != null) TileControlService.adjustVolume(context, command)
+                        result.success(TileControlService.volume(context))
+                    }
                     "supportsProgress" -> result.success(true)
                     "cacheProgress" -> {
                         val key = call.argument<String>("shelf")
@@ -152,8 +157,9 @@ object ContinueTile {
                         val id = call.argument<String>("id")
                         val bytes = call.argument<ByteArray>("bytes")
                         kotlin.concurrent.thread {
-                            if (TileArtwork.save(context, scope, id, bytes)) requestUpdate(context)
-                            result.success(null)
+                            val saved = TileArtwork.save(context, scope, id, bytes)
+                            if (saved) requestUpdate(context)
+                            Handler(Looper.getMainLooper()).post { result.success(saved) }
                         }
                     }
                     "refresh" -> {

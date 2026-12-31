@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:abs_wear/app/continue_tile.dart';
+import 'package:abs_wear/library/data/json_cache.dart';
+import 'package:abs_wear/library/data/library_api.dart';
+import 'package:abs_wear/player/darts/audio_player.dart';
 import 'package:abs_wear/login/data/auth_session.dart';
 import 'package:abs_wear/player/darts/now_playing.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +23,42 @@ abstract final class TilePlayback {
       _tail = result.then<void>((_) {}, onError: (Object _) {});
       return result;
     });
+  }
+
+  static ShelfBook? neighbor(List<ShelfBook> books, String id, String? episode, int step) {
+    final i = books.indexWhere((b) => b.id == id && b.episodeId == episode);
+    if (books.isEmpty || (i >= 0 && books.length == 1)) return null;
+    return books[i < 0 ? (step > 0 ? 0 : books.length - 1) : (i + step) % books.length];
+  }
+
+  static Future<bool> arrow(AudioPlayerController active, int step) async {
+    if (!active.toggleWouldPlay) {
+      if (step > 0) {
+        await active.seekToNextChapter();
+      } else {
+        final index = active.chapterIndexAt(active.bookPosition);
+        await active.seekToBookTime(index > 0 ? active.chapters[index - 1].start : 0);
+      }
+      return true;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final shelf = prefs.getString(ContinueTile.shelfPref);
+    final server = active.serverUrl;
+    final user = active.user;
+    if (shelf == null || !shelf.startsWith('shelf_${'$server|$user'.hashCode}_')) return false;
+    final rows = await JsonCache.read(shelf);
+    if (rows is! List) return false;
+    final books = rows.whereType<Map<String, dynamic>>()
+        .where((row) => row['i'] is String && row['i'] != '')
+        .map(ShelfBook.fromCache).toList();
+    final book = neighbor(books, active.libraryItemId, active.episodeId, step);
+    final owner = NowPlaying.instance;
+    final token = prefs.getString(AuthSession.accessKey);
+    if (book == null || owner.controller != active || !active.toggleWouldPlay ||
+        prefs.getString(ContinueTile.shelfPref) != shelf || token == null || token.isEmpty) return false;
+    final opened = owner.open(libraryItemId: book.id, episodeId: book.episodeId,
+        serverUrl: server, user: user, token: token);
+    return await opened.ready && owner.controller == opened.controller;
   }
 
   static Future<bool> _control(Map<Object?, Object?> args) async {
@@ -73,15 +112,8 @@ abstract final class TilePlayback {
         case 'pause':
           if (!active.toggleWouldPlay) await active.togglePlayPause();
         case 'previous':
-          // Tile arrows mean the actual previous/next chapter.
-          final index = active.chapterIndexAt(active.bookPosition);
-          if (index > 0) {
-            await active.seekToBookTime(active.chapters[index - 1].start);
-          } else {
-            await active.seekToBookTime(0);
-          }
         case 'next':
-          await active.seekToNextChapter();
+          return await arrow(active, command == 'next' ? 1 : -1);
         case 'sleep':
           active.cycleSleepTimer();
       }

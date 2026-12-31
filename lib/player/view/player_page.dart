@@ -32,7 +32,7 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   final PageController _pageController = PageController();
-  late final AudioPlayerController _playerController;
+  late AudioPlayerController _playerController;
 
   @override
   void initState() {
@@ -46,7 +46,24 @@ class _PlayerPageState extends State<PlayerPage> {
       episodeId: widget.episodeId,
     );
     _playerController = opened.controller..onPlaybackError = _onPlaybackError;
+    NowPlaying.instance.addListener(_followBook);
     unawaited(_init(opened.ready, created: opened.created));
+  }
+
+  void _followBook() {
+    final next = NowPlaying.instance.controller;
+    if (!mounted || next == _playerController) return;
+    if (next == null) {
+      if (!_playerController.isOpen && _playerController.isLoaded) {
+        final route = ModalRoute.of(context);
+        if (route != null && route.isCurrent) Navigator.of(context).pop();
+      }
+      return;
+    }
+    if (next.serverUrl != widget.serverUrl || next.user != widget.user) return;
+    _playerController.onPlaybackError = null;
+    setState(() => _playerController = next..onPlaybackError = _onPlaybackError);
+    unawaited(_init(NowPlaying.instance.ready, created: false));
   }
 
   void _onPlaybackError() {
@@ -54,8 +71,9 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _init(Future<bool> ready, {required bool created}) async {
+    final target = _playerController;
     final ok = await ready;
-    if (!mounted) return;
+    if (!mounted || target != _playerController) return;
     final l10n = context.l10n;
     if (!ok) {
       unawaited(showToast(l10n.couldNotStartPlayback));
@@ -71,6 +89,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    NowPlaying.instance.removeListener(_followBook);
     // Playback and downloads go on; only this page's toasts stop.
     if (_playerController.onPlaybackError == _onPlaybackError) {
       _playerController.onPlaybackError = null;
@@ -88,7 +107,7 @@ class _PlayerPageState extends State<PlayerPage> {
           scrollDirection: Axis.vertical,
           controller: _pageController,
           children: [
-            PlayerViewPage(playerController: _playerController),
+            PlayerViewPage(key: ObjectKey(_playerController), playerController: _playerController),
             OverscrollToPreviousPage(
               controller: _pageController,
               child: AmbientPlayerGate(

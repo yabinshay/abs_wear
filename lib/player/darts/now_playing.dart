@@ -44,6 +44,7 @@ class NowPlaying extends ChangeNotifier {
 
   /// The open book's controller, while loading or loaded.
   AudioPlayerController? get controller => _controller;
+  Future<bool> get ready => _ready;
 
   /// Opens a book, attaching when it is already open; replaces another.
   ({AudioPlayerController controller, Future<bool> ready, bool created}) open({

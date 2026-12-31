@@ -59,9 +59,11 @@ class ContinueTileService : TileService() {
             val ring = renderRing(percent)
             resources.addIdToImageMapping("ring", ResourceBuilders.ImageResource.Builder()
                 .setInlineResource(ResourceBuilders.InlineImageResource.Builder().setData(ring).build()).build())
-            TileArtwork.forVersion(this, parts.getOrNull(2) ?: "")?.let { bytes ->
+            TileArtwork.forVersion(this, parts.getOrNull(2) ?: "")?.let { TileArtwork.pixels(it) }?.let { bytes ->
                 resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
                     .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
+                        .setWidthPx(TileArtwork.WIDTH).setHeightPx(TileArtwork.HEIGHT)
+                        .setFormat(ResourceBuilders.IMAGE_FORMAT_RGB_565)
                         .setData(bytes).build())
                     .build())
             }
@@ -108,7 +110,9 @@ class ContinueTileService : TileService() {
                     .setClickable(ModifiersBuilders.Clickable.Builder()
                         .setId("open_book").setOnClick(open(book)).build()).build())
                 .addContent(text(book.title, 14f, WHITE, 1))
-            val subtitle = chapter?.takeIf { it.isNotBlank() } ?: book.author
+            val detail = chapter?.takeIf { it.isNotBlank() } ?: book.author
+            val hint = if (resources.configuration.locales[0].language == "zh") "换书" else "Books"
+            val subtitle = if (playing) detail else "$hint · $detail"
             if (subtitle.isNotEmpty()) {
                 meta.addContent(text(subtitle, 10f, GREY, 1))
             }
@@ -118,11 +122,11 @@ class ContinueTileService : TileService() {
             val middle = shortest * 0.24f
             val controls = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                .addContent(control(scope, shelf, book, "previous", side, false))
+                .addContent(control(scope, shelf, book, "previous", side, false, books = !playing))
                 .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(shortest * 0.042f)).build())
                 .addContent(control(scope, shelf, book, if (playing) "pause" else "play", middle, true, progress = progress))
                 .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(shortest * 0.042f)).build())
-                .addContent(control(scope, shelf, book, "next", side, false))
+                .addContent(control(scope, shelf, book, "next", side, false, books = !playing))
             column.addContent(controls.build())
             column.addContent(spacer(shortest * 0.012f))
             val small = shortest * 0.175f
@@ -157,7 +161,7 @@ class ContinueTileService : TileService() {
             .setModifiers(ModifiersBuilders.Modifiers.Builder()
                 .setPadding(ModifiersBuilders.Padding.Builder().setTop(dp(headerTop)).build())
                 .build())
-            .addContent(text("ABS", 10f, GREY, 1)).build()
+            .addContent(text(TileControlService.volume(this)?.let { "ABS · $it%" } ?: "ABS", 10f, WHITE, 1)).build()
         val root = LayoutElementBuilders.Box.Builder()
             .setWidth(expand()).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -165,14 +169,14 @@ class ContinueTileService : TileService() {
             .addContent(header)
             .addContent(capsule.build())
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion("v8-" + ((progress ?: 0f) * 100).toInt().coerceIn(0, 100) + "-" + TileArtwork.version(art))
+            .setResourcesVersion("v9-" + ((progress ?: 0f) * 100).toInt().coerceIn(0, 100) + "-" + TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root.build()))
             .build()
     }
 
     private fun control(scope: ProtoLayoutScope, shelf: String, book: ContinueTile.Book,
                         command: String, size: Float, primary: Boolean,
-                        sleepMinutes: Int? = null, progress: Float? = null): LayoutElementBuilders.Box {
+                        sleepMinutes: Int? = null, progress: Float? = null, books: Boolean = false): LayoutElementBuilders.Box {
         val id = TileControlService.clickId(shelf, book, command)
         val action = scope.clickable(
             pendingIntent = TileControlService.pendingIntent(this, id),
@@ -184,8 +188,8 @@ class ContinueTileService : TileService() {
         val label = when (command) {
             "play" -> if (zh) "播放" else "Play"
             "pause" -> if (zh) "暂停" else "Pause"
-            "previous" -> if (zh) "上一章" else "Previous chapter"
-            "next" -> if (zh) "下一章" else "Next chapter"
+            "previous" -> if (books) (if (zh) "上一本" else "Previous book") else if (zh) "上一章" else "Previous chapter"
+            "next" -> if (books) (if (zh) "下一本" else "Next book") else if (zh) "下一章" else "Next chapter"
             "volume_down" -> if (zh) "音量减" else "Volume down"
             "volume_up" -> if (zh) "音量加" else "Volume up"
             else -> if (zh) "睡眠定时" else "Sleep timer"
