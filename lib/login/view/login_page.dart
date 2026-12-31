@@ -23,7 +23,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({this.autoOpenLibrary = true, super.key});
+
+  /// Open the saved library on a normal launch. False when testing the
+  /// account screen in isolation.
+  final bool autoOpenLibrary;
 
   @override
   LoginPageState createState() => LoginPageState();
@@ -51,6 +55,7 @@ class LoginPageState extends State<LoginPage> {
   bool _checking = true;
 
   StreamSubscription<void>? _tileOpens;
+  bool _handlingTileOpen = false;
 
   /// Where the logged-out user is: entering the server, choosing how to log
   /// in (when the server offers both), or entering a password.
@@ -134,16 +139,26 @@ class LoginPageState extends State<LoginPage> {
     } finally {
       if (mounted) setState(() => _checking = false);
     }
-    await _openFromTile();
+    if (mounted) await _openFromTile(openOnLaunch: widget.autoOpenLibrary);
   }
 
-  /// Opens the library, then the tile's book, when signed in on this page.
-  Future<void> _openFromTile() async {
-    if (!mounted || _checking || _token.isEmpty) return;
+  /// A pending Tile book takes priority. On an ordinary signed-in launch,
+  /// go straight to the library; its cached-first refresh also works offline.
+  /// Returning from the library leaves the account controls accessible.
+  Future<void> _openFromTile({bool openOnLaunch = false}) async {
+    if (!mounted || _checking || _token.isEmpty || _handlingTileOpen) return;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
-    final open = await ContinueTile.take();
-    if (open == null || !mounted) return;
-    await _openLibrary(tileOpen: open);
+    final epoch = _sessionEpoch;
+    _handlingTileOpen = true;
+    try {
+      final open = await ContinueTile.take();
+      if (!mounted || epoch != _sessionEpoch || _token.isEmpty) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      if (open == null && !openOnLaunch) return;
+      await _openLibrary(tileOpen: open);
+    } finally {
+      _handlingTileOpen = false;
+    }
   }
 
   Future<void> _restoreSession() async {

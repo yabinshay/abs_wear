@@ -298,7 +298,7 @@ void main() {
         'token': 'tok',
         'defaultLibraryId': 'lib1',
       });
-      await tester.pumpWidget(app(const LoginPage()));
+      await tester.pumpWidget(app(const LoginPage(autoOpenLibrary: false)));
       await tester.pumpAndSettle();
       expect(find.byType(ElevatedButton), findsNWidgets(2));
       await expectAccessible(tester);

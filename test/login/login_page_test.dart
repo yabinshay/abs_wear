@@ -81,7 +81,7 @@ void main() {
       ],
     });
     await http.runWithClient(() async {
-      await tester.pumpApp(const LoginPage());
+      await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(0), _server);
       await tester.tap(find.text('Next'));
@@ -152,7 +152,7 @@ void main() {
     /// never run in this test's zone, so the push would hang until its
     /// timeout. Real zones are shared, so order between tests can't matter.
     Future<void> logOut(WidgetTester tester) async {
-      await tester.pumpApp(const LoginPage());
+      await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
       await tester.pumpAndSettle();
       expect(find.text('Hello alice'), findsOneWidget);
       await tester.runAsync(
@@ -213,7 +213,7 @@ void main() {
       final answer = Completer<http.Response>();
       routes['GET /api/me/progress/li_1'] = () => answer.future;
       routes['POST /logout'] = () => ok({});
-      await tester.pumpApp(const LoginPage());
+      await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
       await tester.pumpAndSettle();
 
       late Future<void> loggedOut;
@@ -264,7 +264,7 @@ void main() {
       routes['POST /logout'] = () => ok({});
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -296,7 +296,7 @@ void main() {
       routes['POST /logout'] = () => ok({});
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -324,7 +324,7 @@ void main() {
       routes['POST /logout'] = () => ok({});
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -359,7 +359,7 @@ void main() {
       });
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -383,7 +383,7 @@ void main() {
         routes['POST /logout'] = failure.value;
 
         await http.runWithClient(() async {
-          await tester.pumpApp(const LoginPage());
+          await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
           await tester.pumpAndSettle();
         }, () => client);
 
@@ -407,7 +407,7 @@ void main() {
         ..createSync(recursive: true);
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -443,7 +443,7 @@ void main() {
       });
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
@@ -477,7 +477,7 @@ void main() {
       routes['POST /logout'] = () => revoke.future;
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
       expect(requests, ['POST /logout']);
@@ -494,7 +494,7 @@ void main() {
     testWidgets('an expired session logs out without revoking', (tester) async {
       final download = Directory('${root.path}/docs/li_2')
         ..createSync(recursive: true);
-      await tester.pumpApp(const LoginPage());
+      await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
       await tester.pumpAndSettle();
       expect(find.text('Hello alice'), findsOneWidget);
 
@@ -567,7 +567,7 @@ void main() {
       });
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -609,7 +609,7 @@ void main() {
     });
 
     Future<void> logIn(WidgetTester tester) => http.runWithClient(() async {
-      await tester.pumpApp(const LoginPage());
+      await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(0), _server);
       await tester.tap(find.text('Next'));
@@ -666,7 +666,7 @@ void main() {
       });
 
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -687,7 +687,7 @@ void main() {
       });
       routes['POST /logout'] = () => ok({});
       await http.runWithClient(() async {
-        await tester.pumpApp(const LoginPage());
+        await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
         await tester.pumpAndSettle();
       }, () => client);
 
@@ -754,6 +754,35 @@ void main() {
       ContinueTile.shelfPref: 'shelf_old',
     });
 
+    testWidgets('ordinary signed-in launch opens the library only once', (tester) async {
+      signedIn();
+      routes['GET /api/libraries'] = () => ok({
+        'libraries': [
+          {'id': 'lib1', 'name': 'Audiobooks', 'mediaType': 'book'},
+        ],
+      });
+      routes['GET /api/libraries/lib1/personalized'] = () => ok([]);
+      await http.runWithClient(() async {
+        await tester.pumpAppInRealZone(const LoginPage());
+        await tester.settleRealZone(
+          done: () => requests.contains('GET /api/libraries/lib1/personalized'),
+        );
+        expect(find.byType(LibraryPage), findsOneWidget);
+        expect(find.text('Hello alice'), findsNothing);
+        expect(find.byType(PlayerPage), findsNothing);
+        await tester.runAsync(() async {
+          Navigator.of(tester.element(find.byType(LibraryPage))).pop();
+          await tester.pumpAndSettle();
+        });
+        await tester.settleRealZone(
+          done: () => find.text('Hello alice').evaluate().isNotEmpty,
+        );
+        expect(find.byType(LibraryPage), findsNothing);
+        expect(find.text('Hello alice'), findsOneWidget);
+      }, () => client);
+      await tester.runAsync(() => tester.pumpWidget(const SizedBox()));
+    });
+
     testWidgets('a tap at start opens the library, then the player', (
       tester,
     ) async {
@@ -781,7 +810,7 @@ void main() {
     ) async {
       signedIn();
       await http.runWithClient(() async {
-        await tester.pumpAppInRealZone(const LoginPage());
+        await tester.pumpAppInRealZone(const LoginPage(autoOpenLibrary: false));
         await tester.settleRealZone(
           done: () => find.text('Hello alice').evaluate().isNotEmpty,
         );
@@ -803,7 +832,7 @@ void main() {
       SharedPreferences.setMockInitialValues({'serverUrl': _server});
       pending = {'id': 'li_1'};
       await http.runWithClient(() async {
-        await tester.pumpAppInRealZone(const LoginPage());
+        await tester.pumpAppInRealZone(const LoginPage(autoOpenLibrary: false));
         await tester.settleRealZone();
       }, () => client);
 
@@ -816,7 +845,7 @@ void main() {
     ) async {
       signedIn();
       routes['POST /logout'] = () => ok({});
-      await tester.pumpApp(const LoginPage());
+      await tester.pumpApp(const LoginPage(autoOpenLibrary: false));
       await tester.pumpAndSettle();
       await tester.runAsync(
         () => http.runWithClient(() => state(tester).logout(), () => client),
