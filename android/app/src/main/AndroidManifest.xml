@@ -80,7 +80,7 @@
         <!-- "Continue listening" tile -->
         <service
             android:name=".ContinueTileService"
-            android:label="@string/continue_listening"
+            android:label="ABS"
             android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
