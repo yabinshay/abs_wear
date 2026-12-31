@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:abs_wear/ambient_mode/ambient_mode.dart';
 import 'package:abs_wear/app/app_visibility.dart';
 import 'package:abs_wear/l10n/l10n.dart';
+import 'package:abs_wear/library/view/api_image.dart';
 import 'package:abs_wear/player/components/scrolling_text.dart';
 import 'package:abs_wear/player/components/time_left_widget.dart';
 import 'package:abs_wear/player/darts/audio_player.dart';
@@ -40,15 +41,42 @@ class PlayerViewPage extends StatelessWidget {
 
   Widget _content(BuildContext context, ThemeData theme) {
     final controller = playerController;
-    return Column(
+    final progress = controller.duration > 0
+        ? (controller.bookPosition / controller.duration).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (controller.libraryItemId.isNotEmpty)
+          Image(
+            image: ResizeImage(ApiImage(
+              '${controller.serverUrl}/api/items/${controller.libraryItemId}/cover?width=256',
+              controller.token,
+            ), width: 256),
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF15171C)),
+          ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xBF000000), Color(0x99000000), Color(0xF5000000)],
+            ),
+          ),
+        ),
+        Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 2.5),
           child: ScrollingText(
             text: controller.bookTitle,
-            style: theme.textTheme.labelMedium!,
+            style: theme.textTheme.labelMedium!.copyWith(
+              fontWeight: FontWeight.w700, color: Colors.white,
+            ),
           ),
         ),
         Padding(
@@ -89,6 +117,17 @@ class PlayerViewPage extends StatelessWidget {
             ),
           ],
         ),
+        SizedBox(
+          width: 82,
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 3,
+            borderRadius: BorderRadius.circular(3),
+            backgroundColor: Colors.white24,
+            color: const Color(0xFFE4EAFF),
+          ),
+        ),
+        const SizedBox(height: 5),
         // The round screen's chord down here, at 192 dp.
         SizedBox(
           width: 84,
@@ -99,6 +138,8 @@ class PlayerViewPage extends StatelessWidget {
               style: theme.textTheme.labelSmall!,
             ),
           ),
+        ),
+      ],
         ),
       ],
     );
@@ -297,7 +338,12 @@ class _PlayPauseButton extends StatelessWidget {
           );
         }
         final playing = state?.playing ?? false;
-        return IconButton(
+        return IconButton.filled(
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0xFFE4EAFF),
+            foregroundColor: const Color(0xFF131A27),
+            minimumSize: const Size(48, 48),
+          ),
           tooltip: playing ? context.l10n.pause : context.l10n.play,
           icon: Icon(playing ? Icons.pause : Icons.play_arrow),
           onPressed: () => unawaited(togglePlayChecked(context, controller)),
