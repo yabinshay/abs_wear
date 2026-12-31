@@ -131,6 +131,14 @@ class _LibraryPageState extends State<LibraryPage> {
       final books = await _fetchContinueListening();
       if (!mounted) return;
       setState(() => _books = books);
+      if (books.isNotEmpty) {
+        unawaited(ContinueTile.cacheArtwork(
+          serverUrl: widget.serverUrl,
+          token: widget.token,
+          scope: _userHash,
+          id: books.first.id,
+        ));
+      }
       // Online again: send progress made while offline.
       unawaited(
         AudioPlayerController.pushLocalProgress(
@@ -390,7 +398,11 @@ class _LibraryPageState extends State<LibraryPage> {
                   );
                 },
               ),
-              Text(l10n.continueListening),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(l10n.continueListening,
+                    style: theme.textTheme.titleSmall),
+              ),
               ..._shelf(l10n, theme),
               Card(
                 child: ListTile(
@@ -513,23 +525,29 @@ class _BookCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(book.title, style: theme.textTheme.bodySmall),
-              const Divider(),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(book.author, style: theme.textTheme.labelSmall),
-                  ),
-                  BookCover(
-                    serverUrl: serverUrl,
-                    token: token,
-                    bookId: book.id,
-                    size: 50,
-                  ),
-                ],
+              BookCover(
+                serverUrl: serverUrl,
+                token: token,
+                bookId: book.id,
+                size: 50,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(book.title, maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall),
+                    if (book.author.isNotEmpty)
+                      Text(book.author, maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall),
+                  ],
+                ),
               ),
             ],
           ),
