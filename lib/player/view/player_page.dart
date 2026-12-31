@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:abs_wear/app/toast.dart';
-import 'package:abs_wear/app/view/overscroll_to_previous_page.dart';
 import 'package:abs_wear/l10n/l10n.dart';
 import 'package:abs_wear/player/player.dart';
 import 'package:abs_wear/player/view/crown_volume.dart';
@@ -31,7 +30,8 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  final PageController _pageController = PageController();
+  // Keeps crown volume handling without a swipeable page or scrollbar.
+  final ScrollController _crownController = ScrollController();
   late AudioPlayerController _playerController;
 
   @override
@@ -94,28 +94,18 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_playerController.onPlaybackError == _onPlaybackError) {
       _playerController.onPlaybackError = null;
     }
-    _pageController.dispose();
+    _crownController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return CrownVolume(
-      controller: _pageController,
+      controller: _crownController,
       child: Scaffold(
-        body: PageView(
-          scrollDirection: Axis.vertical,
-          controller: _pageController,
-          children: [
-            PlayerViewPage(key: ObjectKey(_playerController), playerController: _playerController),
-            OverscrollToPreviousPage(
-              controller: _pageController,
-              child: AmbientPlayerGate(
-                playerController: _playerController,
-                child: ControlViewPage(playerController: _playerController),
-              ),
-            ),
-          ],
+        body: PlayerViewPage(
+          key: ObjectKey(_playerController),
+          playerController: _playerController,
         ),
       ),
     );
