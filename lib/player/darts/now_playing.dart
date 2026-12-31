@@ -98,6 +98,12 @@ class NowPlaying extends ChangeNotifier {
       const Duration(minutes: 1),
       (_) => unawaited(controller.periodicSync()),
     );
+    unawaited(ContinueTile.cacheArtwork(
+      serverUrl: serverUrl,
+      token: token,
+      scope: '$serverUrl|$user'.hashCode.toString(),
+      id: libraryItemId,
+    ));
     // The tile shows the book while it plays.
     _playingSub = controller.playingStream.listen(
       (playing) => unawaited(
