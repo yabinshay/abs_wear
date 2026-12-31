@@ -33,9 +33,10 @@ class ContinueTileService : TileService() {
                     it.book == book && it.playing
                 } == true
                 val device = requestParams.deviceConfiguration
-                val shortest = minOf(device.screenWidthDp, device.screenHeightDp)
-                val size = if (shortest > 0) (shortest * 0.80f).coerceIn(120f, 184f) else 152f
-                completer.set(tile(requestParams.scope, book, playing, size, TileArtwork.art(this, book?.id)))
+                val width = device.screenWidthDp.takeIf { it > 0 }?.toFloat() ?: 192f
+                val height = device.screenHeightDp.takeIf { it > 0 }?.toFloat() ?: 192f
+                completer.set(tile(requestParams.scope, book, playing, width, height,
+                    TileArtwork.art(this, book?.id)))
             } catch (e: Exception) {
                 completer.setException(e)
             }
@@ -49,10 +50,10 @@ class ContinueTileService : TileService() {
         thread {
             val version = requestParams.version
             val resources = ResourceBuilders.Resources.Builder().setVersion(version)
-            TileArtwork.forVersion(this, version.removePrefix("v2-"))?.let { bytes ->
+            TileArtwork.forVersion(this, version.removePrefix("v3-"))?.let { bytes ->
                 resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
                     .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
-                        .setData(bytes).setWidthPx(192).setHeightPx(192).build())
+                        .setData(bytes).build())
                     .build())
             }
             mapOf(
@@ -69,7 +70,10 @@ class ContinueTileService : TileService() {
     }
 
     private fun tile(scope: ProtoLayoutScope, book: ContinueTile.Book?, playing: Boolean,
-                     size: Float, art: ByteArray?): TileBuilders.Tile {
+                     width: Float, height: Float, art: ByteArray?): TileBuilders.Tile {
+        // Full-screen art, with only foreground content constrained to a safe
+        // round-screen chord. Never inset or round the background itself.
+        val size = (minOf(width, height) * 0.86f).coerceIn(120f, 216f)
         val column = LayoutElementBuilders.Column.Builder()
             .setWidth(dp(size - 8f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -90,13 +94,13 @@ class ContinueTileService : TileService() {
                         .setId("open_book").setOnClick(open(book)).build()).build())
                 .addContent(text(getString(heading), 11f, GREY, 1))
                 .addContent(spacer(5f))
-                .addContent(text(book.title, 16f, WHITE, 2))
+                .addContent(text(book.title, 17f, WHITE, 2))
             if (book.author.isNotEmpty()) {
                 meta.addContent(spacer(2f)).addContent(text(book.author, 11f, GREY, 1))
             }
             column.addContent(meta.build())
             column.addContent(spacer(10f))
-            val controlSize = ((size - 8f) / 3f).coerceIn(36f, 48f)
+            val controlSize = ((size - 8f) / 3f).coerceIn(36f, 54f)
             val controls = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
                 .addContent(control(scope, shelf, book, "previous", controlSize, false))
@@ -104,25 +108,21 @@ class ContinueTileService : TileService() {
                 .addContent(control(scope, shelf, book, "next", controlSize, false))
             column.addContent(controls.build())
         }
-        val card = LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(size)).setHeight(dp(size))
-            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                .setBackground(background(0xFF21242C.toInt(), size / 6)).build())
-        if (art != null) {
-            card.addContent(LayoutElementBuilders.Image.Builder()
-                .setResourceId("cover").setWidth(dp(size)).setHeight(dp(size)).build())
-        }
-        card.addContent(column.build())
         val root = LayoutElementBuilders.Box.Builder()
             .setWidth(expand()).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(card.build()).build()
+            .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setBackground(background(0xFF171A20.toInt(), 0f)).build())
+        if (art != null) {
+            root.addContent(LayoutElementBuilders.Image.Builder()
+                .setResourceId("cover").setWidth(dp(width)).setHeight(dp(height))
+                .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_CROP).build())
+        }
+        root.addContent(column.build())
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion("v2-" + TileArtwork.version(art))
-            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root))
+            .setResourcesVersion("v3-" + TileArtwork.version(art))
+            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root.build()))
             .build()
     }
 
