@@ -50,7 +50,7 @@ class ContinueTileService : TileService() {
         thread {
             val version = requestParams.version
             val resources = ResourceBuilders.Resources.Builder().setVersion(version)
-            TileArtwork.forVersion(this, version.removePrefix("v3-"))?.let { bytes ->
+            TileArtwork.forVersion(this, version.removePrefix("v4-"))?.let { bytes ->
                 resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
                     .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
                         .setData(bytes).build())
@@ -72,7 +72,7 @@ class ContinueTileService : TileService() {
     private fun tile(scope: ProtoLayoutScope, book: ContinueTile.Book?, playing: Boolean,
                      width: Float, height: Float, art: ByteArray?): TileBuilders.Tile {
         // A wide capsule on the circular display, rather than a rounded square.
-        // Keep the status separate and the larger controls within the safe chord.
+        // Keep brand text separate and the larger controls within the safe chord.
         val shortest = minOf(width, height)
         val cardWidth = shortest * 0.92f
         val cardHeight = shortest * 0.70f
@@ -82,7 +82,7 @@ class ContinueTileService : TileService() {
         val shelf = ContinueTile.shelf(this)
         val hasBook = book != null && shelf != null
         if (book == null || shelf == null) {
-            column.addContent(text(applicationInfo.loadLabel(packageManager).toString(), 16f, WHITE, 2))
+            column.addContent(text(getString(R.string.continue_listening), 16f, WHITE, 2))
             column.addContent(spacer(8f)).addContent(text("›", 28f, WHITE, 1))
             column.setModifiers(ModifiersBuilders.Modifiers.Builder()
                 .setClickable(ModifiersBuilders.Clickable.Builder()
@@ -123,20 +123,25 @@ class ContinueTileService : TileService() {
                 .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_FIT).build())
         }
         capsule.addContent(column.build())
-        val group = LayoutElementBuilders.Column.Builder()
+        // Position the brand independently; the capsule remains exactly at
+        // the display midpoint (equal top/bottom and left/right margins).
+        val headerTop = (((height - cardHeight) / 2f - 16f) / 2f).coerceAtLeast(2f)
+        val header = LayoutElementBuilders.Box.Builder()
+            .setWidth(expand()).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        if (hasBook) {
-            group.addContent(text(getString(if (playing) R.string.now_playing else R.string.continue_listening),
-                12f, GREY, 1)).addContent(spacer(6f))
-        }
-        group.addContent(capsule.build())
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
+            .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setPadding(ModifiersBuilders.Padding.Builder().setTop(dp(headerTop)).build())
+                .build())
+            .addContent(text("ABS", 10f, GREY, 1)).build()
         val root = LayoutElementBuilders.Box.Builder()
             .setWidth(expand()).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(group.build())
+            .addContent(header)
+            .addContent(capsule.build())
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion("v3-" + TileArtwork.version(art))
+            .setResourcesVersion("v4-" + TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root.build()))
             .build()
     }
@@ -169,7 +174,7 @@ class ContinueTileService : TileService() {
             .setModifiers(mods.build())
             .addContent(LayoutElementBuilders.Image.Builder()
                 .setResourceId(command).setWidth(dp(if (primary) 29f else 24f))
-                .setHeight(dp(if (primary) 26f else 24f)).build())
+                .setHeight(dp(if (primary) 29f else 24f)).build())
             .build()
     }
 
