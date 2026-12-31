@@ -4,10 +4,12 @@ import 'package:abs_wear/app/continue_tile.dart';
 import 'package:abs_wear/library/view/library_page.dart';
 import 'package:abs_wear/player/darts/audio_player.dart';
 import 'package:abs_wear/player/darts/now_playing.dart';
+import 'package:abs_wear/player/darts/tile_playback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/helpers.dart';
 
@@ -44,6 +46,41 @@ class _FakeController extends AudioPlayerController {
   }
 }
 
+class _TileController extends _FakeController {
+  bool tilePlaying = false;
+  double? lastSeek;
+  int nextCalls = 0;
+
+  @override
+  bool get toggleWouldPlay => !tilePlaying;
+  @override
+  double get bookPosition => 15;
+  @override
+  Future<void> togglePlayPause() async {
+    tilePlaying = !tilePlaying;
+    playing.add(tilePlaying);
+  }
+  @override
+  Future<void> seekToBookTime(double time) async { lastSeek = time; }
+  @override
+  Future<void> seekToNextChapter() async { nextCalls++; }
+  @override
+  Future<bool> setupPlayer(
+    String libItemId, String srvUrl, String authToken, {
+      String userName = '', String? episodeId,
+    }
+  ) {
+    user = userName;
+    this.episodeId = episodeId;
+    chapters = const [
+      BookChapter(start: 0, end: 10, title: 'One'),
+      BookChapter(start: 10, end: 20, title: 'Two'),
+    ];
+    return super.setupPlayer(libItemId, srvUrl, authToken,
+        userName: userName, episodeId: episodeId);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -73,13 +110,14 @@ void main() {
     user: 'u',
   );
 
-  test('the tile shows the book only while it plays', () async {
-    final sent = <Object?>[];
+  test('the tile keeps the paused book and reports playback state', () async {
+    final sent = <(Object?, Object?)?>[];
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           ..setMockMethodCallHandler(ContinueTile.channel, (call) async {
-            if (call.method == 'playing') {
-              sent.add((call.arguments as Map<Object?, Object?>?)?['title']);
+            if (call.method == 'current') {
+              final args = call.arguments as Map<Object?, Object?>?;
+              sent.add(args == null ? null : (args['title'], args['playing']));
             }
             return null;
           });
@@ -89,22 +127,60 @@ void main() {
     final first = open('li_1');
     made.single.setup.complete(true);
     await first.ready;
-    expect(sent, isEmpty);
+    expect(sent, [('Title li_1', false)]);
 
     made.single.playing.add(true);
     made.single.playing.add(false);
     made.single.playing.add(true);
-    expect(sent, ['Title li_1', null, 'Title li_1']);
+    expect(sent, [
+      ('Title li_1', false),
+      ('Title li_1', true),
+      ('Title li_1', false),
+      ('Title li_1', true),
+    ]);
 
-    // Another book closes the first: not playing until it starts.
+    // Another book closes the first; the replacement remains visible paused.
     final second = open('li_2');
     expect(sent.last, isNull);
     made.last.setup.complete(true);
     await second.ready;
+    expect(sent.last, ('Title li_2', false));
     made.last.playing.add(true);
-    expect(sent.last, 'Title li_2');
+    expect(sent.last, ('Title li_2', true));
     await nowPlaying.stop();
     expect(sent.last, isNull);
+  });
+
+  test('Tile commands control an open book without replacing it', () async {
+    const server = 'http://abs.test';
+    const user = 'u';
+    final shelf = 'shelf_${'$server|$user'.hashCode}_library';
+    SharedPreferences.setMockInitialValues({
+      'token': 't', 'serverUrl': server, 'username': user,
+      ContinueTile.shelfPref: shelf,
+    });
+    final controller = _TileController();
+    nowPlaying.create = () => controller;
+    final first = open('li_1');
+    controller.setup.complete(true);
+    await first.ready;
+    controller.isLoaded = true;
+    TilePlayback.initialize();
+    Future<void> command(String command, {String id = 'li_1'}) =>
+        simulatePlatformCall(TilePlayback.channel.name, 'control', {
+          'command': command, 'id': id, 'episodeId': null, 'shelf': shelf,
+        });
+    await command('play');
+    expect(controller.tilePlaying, isTrue);
+    await command('pause');
+    expect(controller.tilePlaying, isFalse);
+    await command('previous');
+    expect(controller.lastSeek, 0);
+    await command('next');
+    expect(controller.nextCalls, 1);
+    await command('play', id: 'stale_book');
+    expect(controller.tilePlaying, isFalse);
+    expect(nowPlaying.controller, same(controller));
   });
 
   test('opening the playing book again attaches to it', () async {
