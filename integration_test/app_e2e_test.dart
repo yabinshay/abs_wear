@@ -12,7 +12,6 @@ import 'package:abs_wear/library/view/browse_page.dart';
 import 'package:abs_wear/library/view/downloads_page.dart';
 import 'package:abs_wear/library/view/library_page.dart';
 import 'package:abs_wear/player/player.dart';
-import 'package:abs_wear/player/view/headphone_prompt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,21 +41,11 @@ Future<void> pumpUntil(
   throw TimeoutException('Timed out waiting for $finder', timeout);
 }
 
-/// Taps Play and, if the headphone prompt asks, picks the watch speaker.
+/// Taps Play directly; the system routes media automatically.
 Future<void> tapPlay(WidgetTester tester) async {
   await tester.tap(find.byIcon(Icons.play_arrow));
-  final speaker = find.byTooltip('Play on the watch speaker');
-  final end = DateTime.now().add(const Duration(seconds: 10));
-  while (DateTime.now().isBefore(end)) {
-    await tester.pump(const Duration(milliseconds: 200));
-    if (speaker.evaluate().isNotEmpty) {
-      await tester.tap(speaker);
-      await tester.pump(const Duration(milliseconds: 500));
-      return;
-    }
-    // Playing or loading: no prompt (headphones, or speaker already picked).
-    if (find.byIcon(Icons.play_arrow).evaluate().isEmpty) return;
-  }
+  await pumpUntil(tester, find.byIcon(Icons.pause));
+  expect(find.text('No headphones connected.'), findsNothing);
 }
 
 /// Keeps pumping frames for [duration] (animations need real frames).
@@ -407,8 +396,6 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     await resetServerProgress();
-    // Each test starts as a fresh app: the speaker choice is forgotten.
-    resetHeadphonePrompt();
   });
 
   tearDown(stopPlaybackAndDownloads);
@@ -460,6 +447,7 @@ void main() {
     expect(controller.player.playing, isFalse);
     await scrollAndTap(tester, onCard(find.byTooltip('Play')));
     await pumpUntil(tester, onCard(find.byTooltip('Pause')));
+    expect(find.text('No headphones connected.'), findsNothing);
     await scrollAndTap(tester, onCard(find.byTooltip('Pause')));
     await pumpUntil(tester, onCard(find.byTooltip('Play')));
     final paused = controller.bookPosition;
@@ -541,9 +529,7 @@ void main() {
     await prefs.setString('token', 'revoked-token');
     await prefs.setString('defaultLibraryId', 'any');
     await tester.pumpWidget(const App());
-    await pumpUntil(tester, find.text('Hello $absUser'));
-    await scrollAndTap(tester, find.widgetWithText(ElevatedButton, 'Library'));
-    // The 401 pops the library and clears the token.
+    // Startup opens the saved library; the 401 clears the token.
     await pumpUntil(tester, find.text('Next'));
     expect(prefs.getString('token'), isNull);
   });
@@ -593,19 +579,16 @@ void main() {
     expect(await serverProgress('Single File Book'), greaterThan(47));
   });
 
-  testWidgets('Play without headphones asks once per session', (tester) async {
+  testWidgets('Play without headphones starts directly every time', (tester) async {
     await logInAndOpenLibrary(tester);
     await scrollAndTap(tester, shelf('Single File Book'));
     await pumpUntil(tester, find.byIcon(Icons.play_arrow));
     // The emulator has no Bluetooth headphones.
     await tester.tap(find.byIcon(Icons.play_arrow));
-    await pumpUntil(tester, find.text('No headphones connected.'));
-    expect(find.byTooltip('Connect headphones'), findsOneWidget);
-    await tester.tap(find.byTooltip('Play on the watch speaker'));
     await pumpUntil(tester, find.byIcon(Icons.pause));
     await tester.tap(find.byIcon(Icons.pause));
     await pumpUntil(tester, find.byIcon(Icons.play_arrow));
-    // The speaker choice is remembered.
+    // Every play starts immediately.
     await tester.tap(find.byIcon(Icons.play_arrow));
     await pumpUntil(tester, find.byIcon(Icons.pause));
     expect(find.text('No headphones connected.'), findsNothing);
@@ -613,7 +596,7 @@ void main() {
     await pumpUntil(tester, find.byIcon(Icons.play_arrow));
   });
 
-  testWidgets('Play on the now-playing card asks for headphones too', (
+  testWidgets('Play on the now-playing card starts directly', (
     tester,
   ) async {
     await logInAndOpenLibrary(tester);
@@ -622,8 +605,6 @@ void main() {
     await tester.binding.handlePopRoute();
     await pumpUntil(tester, onCard(find.byTooltip('Play')));
     await scrollAndTap(tester, onCard(find.byTooltip('Play')));
-    await pumpUntil(tester, find.text('No headphones connected.'));
-    await tester.tap(find.byTooltip('Play on the watch speaker'));
     await pumpUntil(tester, onCard(find.byTooltip('Pause')));
     await scrollAndTap(tester, onCard(find.byTooltip('Pause')));
     await pumpUntil(tester, onCard(find.byTooltip('Play')));
