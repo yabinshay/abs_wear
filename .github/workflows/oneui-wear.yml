@@ -1,0 +1,43 @@
+name: Build OneUI Wear APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [oneui-wear]
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none lib
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Optional self-use signing key
+        env:
+          KEYSTORE: ${{ secrets.WEAR_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            path="$RUNNER_TEMP/wear_keystore.jks"
+            printf '%s' "$KEYSTORE" | base64 --decode > "$path"
+            echo "ANDROID_KEYSTORE_PATH=$path" >> "$GITHUB_ENV"
+          fi
+      - name: Build standalone watch APK (staging ID)
+        env:
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.WEAR_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD: ${{ secrets.WEAR_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.WEAR_STORE_PASSWORD }}
+        run: flutter build apk --release --flavor staging --target lib/main_staging.dart --target-platform android-arm,android-arm64
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ABS-Wear-OneUI-v1
+          path: build/app/outputs/flutter-apk/app-staging-release.apk
+          if-no-files-found: error
