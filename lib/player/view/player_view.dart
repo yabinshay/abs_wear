@@ -66,78 +66,130 @@ class PlayerViewPage extends StatelessWidget {
             ),
           ),
         ),
-        Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 2.5),
-          child: ScrollingText(
-            text: controller.bookTitle,
-            style: theme.textTheme.labelMedium!.copyWith(
-              fontWeight: FontWeight.w700, color: Colors.white,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 30),
-          child: ScrollingText(
-            text: controller.chapterName,
-            style: theme.textTheme.labelSmall!,
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: context.l10n.previousChapter,
-              icon: const Icon(Icons.skip_previous),
-              onPressed: () => unawaited(controller.seekToPreviousChapter()),
-            ),
-            _PlayPauseButton(controller: controller),
-            IconButton(
-              tooltip: context.l10n.nextChapter,
-              icon: const Icon(Icons.skip_next),
-              onPressed: () => unawaited(controller.seekToNextChapter()),
-            ),
-          ],
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: context.l10n.back10,
-              icon: const Icon(Icons.replay_10_rounded),
-              onPressed: () => unawaited(controller.seekRelative(-10)),
-            ),
-            IconButton(
-              tooltip: context.l10n.forward10,
-              icon: const Icon(Icons.forward_10_rounded),
-              onPressed: () => unawaited(controller.seekRelative(10)),
-            ),
-          ],
-        ),
-        SizedBox(
-          width: 82,
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 3,
-            borderRadius: BorderRadius.circular(3),
-            backgroundColor: Colors.white24,
-            color: const Color(0xFFE4EAFF),
-          ),
-        ),
-        // The round screen's chord down here, at 192 dp.
-        SizedBox(
-          width: 84,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: TimeLeftWidget(
-              timeLeft: controller.timeLeft,
-              style: theme.textTheme.labelSmall!,
-            ),
-          ),
-        ),
-      ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final center = constraints.maxHeight / 2;
+            final progressWidth = (constraints.maxWidth * 0.32).clamp(48.0, 72.0).toDouble();
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                // Book metadata occupies the upper half without shifting the
+                // main control. The play button stays at the display center.
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: (center - 24).clamp(0.0, center).toDouble(),
+                  child: Align(
+                    alignment: const Alignment(0, 0.4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 2.5),
+                          child: ScrollingText(
+                            text: controller.bookTitle,
+                            style: theme.textTheme.labelMedium!.copyWith(
+                              fontWeight: FontWeight.w700, color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 30),
+                          child: ScrollingText(
+                            text: controller.chapterName,
+                            style: theme.textTheme.labelSmall!,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: context.l10n.previousChapter,
+                          icon: const Icon(Icons.skip_previous),
+                          onPressed: () => unawaited(controller.seekToPreviousChapter()),
+                        ),
+                      ),
+                      SizedBox.square(
+                        dimension: 48,
+                        child: _PlayPauseButton(controller: controller),
+                      ),
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: context.l10n.nextChapter,
+                          icon: const Icon(Icons.skip_next),
+                          onPressed: () => unawaited(controller.seekToNextChapter()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Place progress and time between the two 10-second buttons.
+                // All controls fit the lower chord even on a 192 dp watch,
+                // while their hit areas stay clear of the main buttons.
+                Positioned(
+                  top: center + 24,
+                  left: 0,
+                  right: 0,
+                  height: 48,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: context.l10n.back10,
+                          icon: const Icon(Icons.replay_10_rounded),
+                          onPressed: () => unawaited(controller.seekRelative(-10)),
+                        ),
+                      ),
+                      SizedBox(
+                        width: progressWidth,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 3,
+                              borderRadius: BorderRadius.circular(3),
+                              backgroundColor: Colors.white24,
+                              color: const Color(0xFFE4EAFF),
+                            ),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: TimeLeftWidget(
+                                timeLeft: controller.timeLeft,
+                                style: theme.textTheme.labelSmall!,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: context.l10n.forward10,
+                          icon: const Icon(Icons.forward_10_rounded),
+                          onPressed: () => unawaited(controller.seekRelative(10)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
