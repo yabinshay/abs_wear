@@ -20,7 +20,27 @@ ThemeData appTheme({bool ambient = false}) => ThemeData(
           onSurface: Colors.white60,
         )
       // Monochrome, like the rest of the app: white accents, no colour.
-      : const ColorScheme.dark(primary: Colors.white),
+      : const ColorScheme.dark(
+          primary: Color(0xFFE4EAFF),
+          onPrimary: Color(0xFF131A27),
+          surface: Color(0xFF191B20),
+          onSurface: Color(0xFFF4F5F8),
+          onSurfaceVariant: Color(0xFFBDC3CD),
+        ),
+  scaffoldBackgroundColor: Colors.black,
+  appBarTheme: const AppBarTheme(
+    backgroundColor: Colors.black,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    surfaceTintColor: Colors.transparent,
+  ),
+  cardTheme: CardThemeData(
+    color: ambient ? Colors.black : const Color(0xFF191B20),
+    elevation: 0,
+    surfaceTintColor: Colors.transparent,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    margin: const EdgeInsets.symmetric(vertical: 4),
+  ),
   // Labels for screen readers only: a popup is cut off on a round screen.
   tooltipTheme: const TooltipThemeData(
     triggerMode: TooltipTriggerMode.manual,
@@ -32,6 +52,9 @@ ThemeData appTheme({bool ambient = false}) => ThemeData(
     style: ElevatedButton.styleFrom(
       backgroundColor: ambient ? Colors.white24 : const Color(0xFFE0E0E0),
       foregroundColor: ambient ? Colors.white60 : Colors.black,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: const StadiumBorder(),
       textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
     ),
   ),
