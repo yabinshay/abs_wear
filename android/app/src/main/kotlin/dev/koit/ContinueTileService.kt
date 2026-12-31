@@ -26,7 +26,11 @@ class ContinueTileService : TileService() {
         thread {
             try {
                 val playing = ContinueTile.playing
-                completer.set(tile(playing ?: ContinueTile.cachedBook(this), playing != null))
+                val book = playing ?: ContinueTile.cachedBook(this)
+                val device = requestParams.deviceConfiguration
+                val shortest = minOf(device.screenWidthDp, device.screenHeightDp)
+                val size = if (shortest > 0) (shortest * 0.80f).coerceIn(120f, 184f) else 152f
+                completer.set(tile(book, playing != null, size, TileArtwork.art(this, book?.id)))
             } catch (e: Exception) {
                 completer.setException(e)
             }
@@ -37,53 +41,73 @@ class ContinueTileService : TileService() {
     override fun onTileResourcesRequest(
         requestParams: RequestBuilders.ResourcesRequest,
     ): ListenableFuture<ResourceBuilders.Resources> = CallbackToFutureAdapter.getFuture { completer ->
-        completer.set(ResourceBuilders.Resources.Builder().setVersion(RESOURCES_VERSION).build())
+        thread {
+            val version = requestParams.version
+            val resources = ResourceBuilders.Resources.Builder().setVersion(version)
+            TileArtwork.forVersion(this, version)?.let { bytes ->
+                resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
+                    .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
+                        .setData(bytes).setWidthPx(192).setHeightPx(192).build())
+                    .build())
+            }
+            completer.set(resources.build())
+        }
         "ContinueTileService.onTileResourcesRequest"
     }
 
-    private fun tile(book: ContinueTile.Book?, playing: Boolean): TileBuilders.Tile {
+    private fun tile(book: ContinueTile.Book?, playing: Boolean, size: Float, art: ByteArray?): TileBuilders.Tile {
         val column = LayoutElementBuilders.Column.Builder()
+            .setWidth(dp(size - 26f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         if (book == null) {
             column.addContent(text(applicationInfo.loadLabel(packageManager).toString(), 16f, WHITE, 2))
         } else {
             val heading = if (playing) R.string.now_playing else R.string.continue_listening
-            column.addContent(text(getString(heading), 12f, GREY, 1))
-                .addContent(spacer(6f))
-                .addContent(text(book.title, 16f, WHITE, 3))
+            column.addContent(text(getString(heading), 11f, GREY, 1))
+                .addContent(spacer(9f))
+                .addContent(text(book.title, 16f, WHITE, 2))
             if (book.author.isNotEmpty()) {
-                column.addContent(spacer(4f)).addContent(text(book.author, 12f, GREY, 1))
+                column.addContent(spacer(3f)).addContent(text(book.author, 11f, GREY, 1))
             }
         }
-        val root = LayoutElementBuilders.Box.Builder()
-            .setWidth(expand())
-            .setHeight(expand())
+        // This is an open-player affordance, not a fake background play/pause toggle.
+        column.addContent(spacer(9f)).addContent(
+            LayoutElementBuilders.Box.Builder()
+                .setWidth(dp(44f)).setHeight(dp(44f))
+                .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                    .setBackground(background(0xFFE4EAFF.toInt(), 22f)).build())
+                .addContent(text("›", 29f, 0xFF131A27.toInt(), 1)).build(),
+        )
+        val card = LayoutElementBuilders.Box.Builder()
+            .setWidth(dp(size)).setHeight(dp(size))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .setModifiers(
-                ModifiersBuilders.Modifiers.Builder()
-                    .setClickable(
-                        ModifiersBuilders.Clickable.Builder()
-                            .setId("open")
-                            .setOnClick(open(book))
-                            .build(),
-                    )
-                    // Keeps text inside a round screen.
-                    .setPadding(
-                        ModifiersBuilders.Padding.Builder()
-                            .setStart(dp(28f)).setEnd(dp(28f))
-                            .setTop(dp(24f)).setBottom(dp(24f))
-                            .build(),
-                    )
-                    .build(),
-            )
-            .addContent(column.build())
-            .build()
+            .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setBackground(background(0xFF21242C.toInt(), size / 6))
+                .setClickable(ModifiersBuilders.Clickable.Builder()
+                    .setId("open").setOnClick(open(book)).build()).build())
+        if (art != null) {
+            card.addContent(LayoutElementBuilders.Image.Builder()
+                .setResourceId("cover").setWidth(dp(size)).setHeight(dp(size)).build())
+        }
+        card.addContent(column.build())
+        val root = LayoutElementBuilders.Box.Builder()
+            .setWidth(expand()).setHeight(expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(card.build()).build()
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion(RESOURCES_VERSION)
+            .setResourcesVersion(TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root))
             .build()
     }
+
+    private fun background(color: Int, radius: Float) = ModifiersBuilders.Background.Builder()
+        .setColor(argb(color))
+        .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(radius)).build())
+        .build()
 
     private fun open(book: ContinueTile.Book?): ActionBuilders.LaunchAction {
         val activity = ActionBuilders.AndroidActivity.Builder()
@@ -115,8 +139,7 @@ class ContinueTileService : TileService() {
             .build()
 
     private companion object {
-        const val RESOURCES_VERSION = "1"
         const val WHITE = 0xFFFFFFFF.toInt()
-        const val GREY = 0xFFB0B0B0.toInt()
+        const val GREY = 0xFFE0E3EA.toInt()
     }
 }
