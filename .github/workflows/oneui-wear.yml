@@ -34,10 +34,10 @@ jobs:
           ANDROID_KEYSTORE_ALIAS: ${{ secrets.WEAR_KEY_ALIAS }}
           ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD: ${{ secrets.WEAR_KEY_PASSWORD }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.WEAR_STORE_PASSWORD }}
-        run: flutter build apk --release --flavor staging --target lib/main_staging.dart --target-platform android-arm,android-arm64 --build-number 29
+        run: flutter build apk --release --flavor staging --target lib/main_staging.dart --target-platform android-arm,android-arm64 --build-number 30
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ABS-Wear-OneUI-v5
+          name: ABS-Wear-OneUI-v6
           path: build/app/outputs/flutter-apk/app-staging-release.apk
           if-no-files-found: error
