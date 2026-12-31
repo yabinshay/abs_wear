@@ -767,8 +767,10 @@ void main() {
         await tester.settleRealZone(
           done: () => requests.contains('GET /api/libraries/lib1/personalized'),
         );
+        // The account route can remain painted during the push transition.
+        // The library itself must already be the current route.
         expect(find.byType(LibraryPage), findsOneWidget);
-        expect(find.text('Hello alice'), findsNothing);
+        expect(ModalRoute.of(tester.element(find.byType(LibraryPage)))?.isCurrent, isTrue);
         expect(find.byType(PlayerPage), findsNothing);
         await tester.runAsync(() async {
           Navigator.of(tester.element(find.byType(LibraryPage))).pop();
