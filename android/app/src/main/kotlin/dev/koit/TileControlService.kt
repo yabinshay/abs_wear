@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** Handles explicit, immutable, user-tapped commands and starts no Activity. */
 class TileControlService : Service() {
@@ -79,6 +80,11 @@ class TileControlService : Service() {
             if (audio == null) null else (audio.getStreamVolume(stream) * 100f / audio.getStreamMaxVolume(stream).coerceAtLeast(1) + 0.5f).toInt()
         } catch (_: RuntimeException) { null }
 
+        private var targetPercent: Double? = null
+        private var settledVolume: Int? = null
+        private var settledMax: Int? = null
+
+        @Synchronized
         fun adjustVolume(context: Context, command: String?): Boolean {
             val direction = when (command) {
                 "volume_down" -> AudioManager.ADJUST_LOWER
@@ -89,14 +95,25 @@ class TileControlService : Service() {
                 val audio = context.getSystemService(AudioManager::class.java) ?: return true
                 val stream = AudioManager.STREAM_MUSIC
                 val old = audio.getStreamVolume(stream)
-                val target = (old + direction).coerceIn(0, audio.getStreamMaxVolume(stream))
+                val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+                // Keep the desired 5% increments across hardware rounding.
+                // A different stream level/max means another control or route changed.
+                val base = if (old == settledVolume && max == settledMax)
+                    targetPercent ?: (old * 100.0 / max)
+                else old * 100.0 / max
+                val desired = (base + direction * 5.0).coerceIn(0.0, 100.0)
+                val target = (desired * max / 100.0).roundToInt().coerceIn(0, max)
                 // Wear OS can launch its full-screen volume panel for FLAG_SHOW_UI.
                 // Adjust the routed media stream silently; the tile/player show the level.
                 if (audio.isVolumeFixed) {
-                    audio.adjustStreamVolume(stream, direction, 0)
-                } else {
+                    // Fixed-volume outputs may ignore system changes.
+                    if (target != old) audio.adjustStreamVolume(stream, direction, 0)
+                } else if (target != old) {
                     audio.setStreamVolume(stream, target, 0)
                 }
+                targetPercent = desired
+                settledVolume = audio.getStreamVolume(stream)
+                settledMax = max
                 val app = context.applicationContext
                 Handler(Looper.getMainLooper()).postDelayed({ ContinueTile.requestUpdate(app) }, 350)
             } catch (e: RuntimeException) { Log.w("TileControl", "Media volume unavailable", e) }
