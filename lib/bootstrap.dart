@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 import 'dart:ui';
 
+import 'package:abs_wear/player/darts/tile_playback.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/widgets.dart';
 
@@ -25,5 +26,6 @@ Future<void> bootstrap(FutureOr<Widget> Function() builder) async {
   final session = await AudioSession.instance;
   await session.configure(const AudioSessionConfiguration.speech());
 
+  TilePlayback.initialize();
   runApp(await builder());
 }
