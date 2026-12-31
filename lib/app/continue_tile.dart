@@ -180,7 +180,7 @@ class ContinueTile {
 
   /// Keep the open book on the tile when paused, with its real playback state.
   static Future<void> showCurrent(TileBook? book, {
-    bool playing = false, double? progress, int? sleepMinutes,
+    bool playing = false, double? progress, int? sleepMinutes, String? chapter,
   }) async {
     try {
       await channel.invokeMethod<void>(
@@ -195,6 +195,7 @@ class ContinueTile {
                 'playing': playing,
                 if (progress != null) 'progress': progress,
                 if (sleepMinutes != null) 'sleepMinutes': sleepMinutes,
+                if (chapter != null) 'chapter': chapter,
               },
       );
     } on Exception {

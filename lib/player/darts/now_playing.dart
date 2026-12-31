@@ -22,7 +22,7 @@ class NowPlaying extends ChangeNotifier {
   StreamSubscription<bool>? _playingSub;
   TileBook? _tileBook;
   bool _tilePlaying = false;
-  (bool, int?, int?)? _lastTile;
+  (bool, int?, int?, String?)? _lastTile;
 
   bool _notifyQueued = false;
 
@@ -142,12 +142,13 @@ class NowPlaying extends ChangeNotifier {
         ? (position / duration * 1000).clamp(0, 1000).round() : null;
     final left = controller.tileSleepRemaining;
     final sleep = left == null ? null : (left.inSeconds / 60).ceil().clamp(1, 60).toInt();
-    final state = (_tilePlaying, progress, sleep);
+    final chapter = controller.isLoaded ? controller.chapterName : null;
+    final state = (_tilePlaying, progress, sleep, chapter);
     if (_lastTile == state) return;
     _lastTile = state;
     unawaited(ContinueTile.showCurrent(book, playing: _tilePlaying,
       progress: progress == null ? null : progress / 1000,
-      sleepMinutes: sleep));
+      sleepMinutes: sleep, chapter: chapter));
   }
 
   /// Closes the open book (e.g. on logout), saving its final position.

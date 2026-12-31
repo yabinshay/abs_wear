@@ -21,8 +21,8 @@ ThemeData appTheme({bool ambient = false}) => ThemeData(
         )
       // Monochrome, like the rest of the app: white accents, no colour.
       : const ColorScheme.dark(
-          primary: Color(0xFFE4EAFF),
-          onPrimary: Color(0xFF131A27),
+          primary: Colors.white,
+          onPrimary: Colors.black,
           surface: Color(0xFF191B20),
           onSurface: Color(0xFFF4F5F8),
           onSurfaceVariant: Color(0xFFBDC3CD),

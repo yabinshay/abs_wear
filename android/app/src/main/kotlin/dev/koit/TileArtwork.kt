@@ -18,7 +18,7 @@ import java.security.MessageDigest
 /** Small persisted thumbnails, scoped to the signed-in account. No network or tokens in the tile. */
 internal object TileArtwork {
     private const val WIDTH = 320
-    private const val HEIGHT = 272
+    private const val HEIGHT = 231
     private const val MAX_FILES = 12
     private const val MAX_BYTES = 1024 * 1024
 
@@ -35,7 +35,7 @@ internal object TileArtwork {
     private fun dir(context: Context) = File(context.filesDir, "tile_artwork").apply { mkdirs() }
 
     private fun file(context: Context, scope: String, id: String) =
-        File(dir(context), scope + "_capsule7_" + digest(id.toByteArray()) + ".png")
+        File(dir(context), scope + "_capsule8_" + digest(id.toByteArray()) + ".png")
 
     private fun previousFile(context: Context, scope: String, id: String) =
         File(dir(context), scope + "_oval_" + digest(id.toByteArray()) + ".png")
@@ -108,11 +108,12 @@ internal object TileArtwork {
         val scope = activeScope(context)
         if (scope == null || id == null) null else
             file(context, scope, id).takeIf { it.isFile }?.readBytes()
+                ?: File(dir(context), scope + "_capsule7_" + digest(id.toByteArray()) + ".png").takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
                 ?: previousFile(context, scope, id).takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
                 ?: legacyFile(context, scope, id).takeIf { it.isFile }?.let { render(it.readBytes(), shade = false) }
     } catch (_: Exception) { null }
 
-    fun version(bytes: ByteArray?) = if (bytes == null) "art-v7-none" else "art-v7-" + digest(bytes)
+    fun version(bytes: ByteArray?) = if (bytes == null) "art-v8-none" else "art-v8-" + digest(bytes)
 
     @Synchronized
     fun forVersion(context: Context, version: String): ByteArray? = try {
@@ -120,7 +121,7 @@ internal object TileArtwork {
         if (scope == null || version == "art-v1-none") null
         else dir(context).listFiles()?.asSequence()
             ?.filter { it.name.startsWith(scope + "_") && it.extension == "png" }
-            ?.mapNotNull { if (it.name.contains("_capsule7_")) it.readBytes() else render(it.readBytes(), shade = false) }
+            ?.mapNotNull { if (it.name.contains("_capsule8_")) it.readBytes() else render(it.readBytes(), shade = false) }
             ?.firstOrNull { this.version(it) == version }
     } catch (_: Exception) { null }
 }

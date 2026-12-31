@@ -1,5 +1,10 @@
 package dev.koit.abs_wear
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import java.io.ByteArrayOutputStream
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
@@ -35,7 +40,7 @@ class ContinueTileService : TileService() {
                 val width = device.screenWidthDp.takeIf { it > 0 }?.toFloat() ?: 192f
                 val height = device.screenHeightDp.takeIf { it > 0 }?.toFloat() ?: 192f
                 completer.set(tile(requestParams.scope, book, playing, width, height,
-                    TileArtwork.art(this, book?.id), ContinueTile.progress(this, book), current?.sleepMinutes))
+                    TileArtwork.art(this, book?.id), ContinueTile.progress(this, book), current?.sleepMinutes, current?.chapter))
             } catch (e: Exception) {
                 completer.setException(e)
             }
@@ -49,7 +54,12 @@ class ContinueTileService : TileService() {
         thread {
             val version = requestParams.version
             val resources = ResourceBuilders.Resources.Builder().setVersion(version)
-            TileArtwork.forVersion(this, version.removePrefix("v7-"))?.let { bytes ->
+            val parts = version.split("-", limit = 3)
+            val percent = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100) ?: 0
+            val ring = renderRing(percent)
+            resources.addIdToImageMapping("ring", ResourceBuilders.ImageResource.Builder()
+                .setInlineResource(ResourceBuilders.InlineImageResource.Builder().setData(ring).build()).build())
+            TileArtwork.forVersion(this, parts.getOrNull(2) ?: "")?.let { bytes ->
                 resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
                     .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
                         .setData(bytes).build())
@@ -73,12 +83,12 @@ class ContinueTileService : TileService() {
 
     private fun tile(scope: ProtoLayoutScope, book: ContinueTile.Book?, playing: Boolean,
                      width: Float, height: Float, art: ByteArray?, progress: Float?,
-                     sleepMinutes: Int?): TileBuilders.Tile {
+                     sleepMinutes: Int?, chapter: String?): TileBuilders.Tile {
         // A wide capsule on the circular display, rather than a rounded square.
         // Keep brand text separate and the larger controls within the safe chord.
         val shortest = minOf(width, height)
-        val cardWidth = shortest * 0.94f
-        val cardHeight = shortest * 0.80f
+        val cardWidth = shortest * 0.955f
+        val cardHeight = shortest * 0.69f
         val column = LayoutElementBuilders.Column.Builder()
             .setWidth(dp(cardWidth - 14f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -98,31 +108,30 @@ class ContinueTileService : TileService() {
                     .setClickable(ModifiersBuilders.Clickable.Builder()
                         .setId("open_book").setOnClick(open(book)).build()).build())
                 .addContent(text(book.title, 14f, WHITE, 1))
-            if (book.author.isNotEmpty()) {
-                meta.addContent(text(book.author, 10f, GREY, 1))
+            val subtitle = chapter?.takeIf { it.isNotBlank() } ?: book.author
+            if (subtitle.isNotEmpty()) {
+                meta.addContent(text(subtitle, 10f, GREY, 1))
             }
             column.addContent(meta.build())
-            column.addContent(spacer(3f))
-            column.addContent(progressBar(cardWidth * 0.59f, progress))
-            column.addContent(spacer(4f))
-            val side = (shortest * 0.205f).coerceIn(38f, 48f)
-            val middle = (shortest * 0.235f).coerceIn(44f, 54f)
+            column.addContent(spacer(shortest * 0.02f))
+            val side = shortest * 0.202f
+            val middle = shortest * 0.24f
             val controls = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
                 .addContent(control(scope, shelf, book, "previous", side, false))
-                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
-                .addContent(control(scope, shelf, book, if (playing) "pause" else "play", middle, true))
-                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(shortest * 0.042f)).build())
+                .addContent(control(scope, shelf, book, if (playing) "pause" else "play", middle, true, progress = progress))
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(shortest * 0.042f)).build())
                 .addContent(control(scope, shelf, book, "next", side, false))
             column.addContent(controls.build())
-            column.addContent(spacer(4f))
-            val small = (shortest * 0.21f).coerceIn(40f, 46f)
+            column.addContent(spacer(shortest * 0.012f))
+            val small = shortest * 0.175f
             val utilities = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
                 .addContent(control(scope, shelf, book, "volume_down", small, false))
-                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(shortest * 0.008f)).build())
                 .addContent(control(scope, shelf, book, "sleep", small, false, sleepMinutes))
-                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
+                .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(shortest * 0.008f)).build())
                 .addContent(control(scope, shelf, book, "volume_up", small, false))
             column.addContent(utilities.build())
         }
@@ -131,7 +140,7 @@ class ContinueTileService : TileService() {
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                .setBackground(background(0xFF252934.toInt(), cardHeight / 2f)).build())
+                .setBackground(background(0xFF25262A.toInt(), cardHeight / 2f)).build())
         if (art != null && hasBook) {
             capsule.addContent(LayoutElementBuilders.Image.Builder()
                 .setResourceId("cover").setWidth(dp(cardWidth)).setHeight(dp(cardHeight))
@@ -156,14 +165,14 @@ class ContinueTileService : TileService() {
             .addContent(header)
             .addContent(capsule.build())
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion("v7-" + TileArtwork.version(art))
+            .setResourcesVersion("v8-" + ((progress ?: 0f) * 100).toInt().coerceIn(0, 100) + "-" + TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root.build()))
             .build()
     }
 
     private fun control(scope: ProtoLayoutScope, shelf: String, book: ContinueTile.Book,
                         command: String, size: Float, primary: Boolean,
-                        sleepMinutes: Int? = null): LayoutElementBuilders.Box {
+                        sleepMinutes: Int? = null, progress: Float? = null): LayoutElementBuilders.Box {
         val id = TileControlService.clickId(shelf, book, command)
         val action = scope.clickable(
             pendingIntent = TileControlService.pendingIntent(this, id),
@@ -183,43 +192,51 @@ class ContinueTileService : TileService() {
         }
         val mods = ModifiersBuilders.Modifiers.Builder()
             .setClickable(action)
-            .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(label).build())
+            .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(if (primary && progress != null) "$label ${(progress * 100).toInt()}%" else label).build())
         val activeTimer = command == "sleep" && sleepMinutes != null
-        mods.setBackground(background(
-            if (primary || activeTimer) 0xFFE4EAFF.toInt() else 0x990E131B.toInt(), size / 2))
+        val transport = primary || command == "previous" || command == "next"
+        if (transport || activeTimer) mods.setBackground(background(
+            if (activeTimer) WHITE else 0xB011141A.toInt(), size / 2))
         val box = LayoutElementBuilders.Box.Builder()
             .setWidth(dp(size)).setHeight(dp(size))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(mods.build())
+        if (primary) {
+            box.addContent(LayoutElementBuilders.Image.Builder().setResourceId("ring")
+                .setWidth(dp(size)).setHeight(dp(size)).build())
+        }
         if (activeTimer) {
             box.addContent(text(if (zh) "${sleepMinutes}分" else "${sleepMinutes}m",
                 12f, 0xFF131A27.toInt(), 1))
         } else {
-            val iconSize = if (primary) 27f else if (command == "previous" || command == "next") 23f else 21f
+            val iconSize = if (primary) size * 0.53f else if (transport) size * 0.45f else size * 0.52f
             box.addContent(LayoutElementBuilders.Image.Builder().setResourceId(command)
                 .setWidth(dp(iconSize)).setHeight(dp(iconSize)).build())
         }
         return box.build()
     }
 
-    private fun progressBar(width: Float, value: Float?): LayoutElementBuilders.Box {
-        val percent = value?.coerceIn(0f, 1f)
-        val description = if (percent == null) "" else "${(percent * 100).toInt()}%"
-        val box = LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(width)).setHeight(dp(4f))
-            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
-            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                .setBackground(background(0x65FFFFFF, 2f))
-                .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(description).build()).build())
-        if (percent != null && percent > 0f) {
-            box.addContent(LayoutElementBuilders.Box.Builder()
-                .setWidth(dp((width * percent).coerceIn(2f, width))).setHeight(dp(4f))
-                .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                    .setBackground(background(0xFFE4EAFF.toInt(), 2f)).build()).build())
+    /** A transparent resource; progress is keyed in the resource version. */
+    private fun renderRing(percent: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 8f
+            strokeCap = Paint.Cap.ROUND
+            color = 0x45FFFFFF
         }
-        return box.build()
+        val bounds = RectF(10f, 10f, 118f, 118f)
+        canvas.drawOval(bounds, paint)
+        if (percent > 0) {
+            paint.color = WHITE
+            canvas.drawArc(bounds, -90f, 360f * percent / 100f, false, paint)
+        }
+        val bytes = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+        bitmap.recycle()
+        return bytes.toByteArray()
     }
 
     private fun background(color: Int, radius: Float) = ModifiersBuilders.Background.Builder()

@@ -579,14 +579,21 @@ class NowPlayingCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => Card(
+        color: const Color(0xFF303136),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          contentPadding: const EdgeInsets.only(left: 12, right: 4),
+          minLeadingWidth: 30,
+          horizontalTitleGap: 6,
+          leading: controller.isLoaded && controller.libraryItemId.isNotEmpty
+              ? BookCover(serverUrl: controller.serverUrl, token: controller.token,
+                  bookId: controller.libraryItemId, size: 32)
+              : null,
+          contentPadding: const EdgeInsets.only(left: 8, right: 2),
           title: Text(
             controller.isLoaded ? controller.bookTitle : l10n.loading,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: Colors.white),
           ),
           onTap: onTap,
           trailing: StreamBuilder<bool>(

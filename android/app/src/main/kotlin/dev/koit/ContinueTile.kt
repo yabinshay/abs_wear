@@ -22,7 +22,7 @@ object ContinueTile {
     private var pending: Map<String, String?>? = null
 
     data class Playback(val book: Book, val playing: Boolean, val progress: Float? = null,
-                        val sleepMinutes: Int? = null)
+                        val sleepMinutes: Int? = null, val chapter: String? = null)
 
     @Volatile
     var playback: Playback? = null
@@ -125,7 +125,7 @@ object ContinueTile {
                                 call.argument<String>("author") ?: "")
                         }
                         setCurrent(context, book, call.argument<Boolean>("playing") == true,
-                            call.argument<Number>("progress")?.toFloat(), call.argument<Number>("sleepMinutes")?.toInt())
+                            call.argument<Number>("progress")?.toFloat(), call.argument<Number>("sleepMinutes")?.toInt(), call.argument<String>("chapter"))
                         result.success(null)
                     }
                     "supportsProgress" -> result.success(true)
@@ -182,9 +182,9 @@ object ContinueTile {
     }
 
     private fun setCurrent(context: Context, book: Book?, playing: Boolean,
-                           progress: Float? = null, sleepMinutes: Int? = null) {
+                           progress: Float? = null, sleepMinutes: Int? = null, chapter: String? = null) {
         val ratio = progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
-        val state = book?.let { Playback(it, playing, ratio, sleepMinutes?.coerceIn(1, 60)) }
+        val state = book?.let { Playback(it, playing, ratio, sleepMinutes?.coerceIn(1, 60), chapter?.take(160)) }
         if (playback == state) return
         playback = state
         val key = shelf(context)

@@ -163,7 +163,7 @@ class PlayerViewPage extends StatelessWidget {
                               minHeight: 3,
                               borderRadius: BorderRadius.circular(3),
                               backgroundColor: Colors.white24,
-                              color: const Color(0xFFE4EAFF),
+                              color: Colors.white,
                             ),
                             const SizedBox(height: 4),
                             FittedBox(
@@ -390,8 +390,8 @@ class _PlayPauseButton extends StatelessWidget {
         final playing = state?.playing ?? false;
         return IconButton.filled(
           style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFFE4EAFF),
-            foregroundColor: const Color(0xFF131A27),
+            backgroundColor: Colors.white,
+            foregroundColor: Colors.black,
             minimumSize: const Size(48, 48),
           ),
           tooltip: playing ? context.l10n.pause : context.l10n.play,
