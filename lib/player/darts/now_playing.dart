@@ -104,20 +104,15 @@ class NowPlaying extends ChangeNotifier {
       scope: '$serverUrl|$user'.hashCode.toString(),
       id: libraryItemId,
     ));
-    // The tile shows the book while it plays.
+    final book = TileBook(
+      id: controller.libraryItemId,
+      episodeId: controller.episodeId,
+      title: controller.bookTitle,
+      author: controller.bookAuthor,
+    );
+    unawaited(ContinueTile.showCurrent(book, playing: controller.player.playing));
     _playingSub = controller.playingStream.listen(
-      (playing) => unawaited(
-        ContinueTile.showPlaying(
-          playing
-              ? TileBook(
-                  id: controller.libraryItemId,
-                  episodeId: controller.episodeId,
-                  title: controller.bookTitle,
-                  author: controller.bookAuthor,
-                )
-              : null,
-        ),
-      ),
+      (playing) => unawaited(ContinueTile.showCurrent(book, playing: playing)),
     );
     notifyListeners();
     return true;
@@ -137,7 +132,7 @@ class NowPlaying extends ChangeNotifier {
     if (_playingSub != null) {
       unawaited(_playingSub!.cancel());
       _playingSub = null;
-      unawaited(ContinueTile.showPlaying(null));
+      unawaited(ContinueTile.showCurrent(null));
     }
     final controller = _controller;
     _controller = null;
