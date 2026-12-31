@@ -90,10 +90,12 @@ class TileControlService : Service() {
                 val stream = AudioManager.STREAM_MUSIC
                 val old = audio.getStreamVolume(stream)
                 val target = (old + direction).coerceIn(0, audio.getStreamMaxVolume(stream))
+                // Wear OS can launch its full-screen volume panel for FLAG_SHOW_UI.
+                // Adjust the routed media stream silently; the tile/player show the level.
                 if (audio.isVolumeFixed) {
-                    audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI)
+                    audio.adjustStreamVolume(stream, direction, 0)
                 } else {
-                    audio.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI)
+                    audio.setStreamVolume(stream, target, 0)
                 }
                 val app = context.applicationContext
                 Handler(Looper.getMainLooper()).postDelayed({ ContinueTile.requestUpdate(app) }, 350)
