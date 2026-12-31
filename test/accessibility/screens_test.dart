@@ -522,6 +522,19 @@ void main() {
         expectOnRoundScreen(tester, find.byIcon(icon));
       }
       expectOnRoundScreen(tester, find.textContaining(':06:40'));
+      // The primary control must be at the true display midpoint, and
+      // chapter buttons must mirror one another around it at all scales.
+      final center = tester.getCenter(find.byType(PlayerViewPage));
+      final play = tester.getCenter(find.byIcon(Icons.play_arrow));
+      final previous = tester.getCenter(find.byIcon(Icons.skip_previous));
+      final next = tester.getCenter(find.byIcon(Icons.skip_next));
+      expect(play.dx, closeTo(center.dx, 0.5));
+      expect(play.dy, closeTo(center.dy, 0.5));
+      expect(play.dx - previous.dx, closeTo(next.dx - play.dx, 0.5));
+      final back = tester.getCenter(find.byIcon(Icons.replay_10_rounded));
+      final forward = tester.getCenter(find.byIcon(Icons.forward_10_rounded));
+      expect(play.dx - back.dx, closeTo(forward.dx - play.dx, 0.5));
+
     });
 
     testWidgets('a long press or hover shows no tooltip', (tester) async {
