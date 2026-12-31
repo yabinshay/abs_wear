@@ -10,13 +10,15 @@ import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
+import androidx.wear.protolayout.ProtoLayoutScope
+import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.concurrent.thread
 
-/** The playing book, else the latest from the cached shelf; a tap opens its player. */
+/** Continue listening: direct controls and a separate tap-to-open title. */
 class ContinueTileService : TileService() {
 
     override fun onTileRequest(
@@ -25,12 +27,15 @@ class ContinueTileService : TileService() {
         // Off the main thread: reads a file.
         thread {
             try {
-                val playing = ContinueTile.playing
-                val book = playing ?: ContinueTile.cachedBook(this)
+                TileControlService.fallback(this, requestParams.currentState.lastClickableId)
+                val book = ContinueTile.selected(this)
+                val playing = book != null && ContinueTile.playback?.let {
+                    it.book == book && it.playing
+                } == true
                 val device = requestParams.deviceConfiguration
                 val shortest = minOf(device.screenWidthDp, device.screenHeightDp)
                 val size = if (shortest > 0) (shortest * 0.80f).coerceIn(120f, 184f) else 152f
-                completer.set(tile(book, playing != null, size, TileArtwork.art(this, book?.id)))
+                completer.set(tile(requestParams.scope, book, playing, size, TileArtwork.art(this, book?.id)))
             } catch (e: Exception) {
                 completer.setException(e)
             }
@@ -44,50 +49,67 @@ class ContinueTileService : TileService() {
         thread {
             val version = requestParams.version
             val resources = ResourceBuilders.Resources.Builder().setVersion(version)
-            TileArtwork.forVersion(this, version)?.let { bytes ->
+            TileArtwork.forVersion(this, version.removePrefix("v2-"))?.let { bytes ->
                 resources.addIdToImageMapping("cover", ResourceBuilders.ImageResource.Builder()
                     .setInlineResource(ResourceBuilders.InlineImageResource.Builder()
                         .setData(bytes).setWidthPx(192).setHeightPx(192).build())
                     .build())
+            }
+            mapOf(
+                "play" to R.drawable.tile_play, "pause" to R.drawable.tile_pause,
+                "previous" to R.drawable.tile_previous, "next" to R.drawable.tile_next,
+            ).forEach { (id, drawable) ->
+                resources.addIdToImageMapping(id, ResourceBuilders.ImageResource.Builder()
+                    .setAndroidResourceByResId(ResourceBuilders.AndroidImageResourceByResId.Builder()
+                        .setResourceId(drawable).build()).build())
             }
             completer.set(resources.build())
         }
         "ContinueTileService.onTileResourcesRequest"
     }
 
-    private fun tile(book: ContinueTile.Book?, playing: Boolean, size: Float, art: ByteArray?): TileBuilders.Tile {
+    private fun tile(scope: ProtoLayoutScope, book: ContinueTile.Book?, playing: Boolean,
+                     size: Float, art: ByteArray?): TileBuilders.Tile {
         val column = LayoutElementBuilders.Column.Builder()
-            .setWidth(dp(size - 26f))
+            .setWidth(dp(size - 8f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        if (book == null) {
+        val shelf = ContinueTile.shelf(this)
+        if (book == null || shelf == null) {
             column.addContent(text(applicationInfo.loadLabel(packageManager).toString(), 16f, WHITE, 2))
+            column.addContent(spacer(8f)).addContent(text("›", 28f, WHITE, 1))
+            column.setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setClickable(ModifiersBuilders.Clickable.Builder()
+                    .setId("open").setOnClick(open(null)).build()).build())
         } else {
             val heading = if (playing) R.string.now_playing else R.string.continue_listening
-            column.addContent(text(getString(heading), 11f, GREY, 1))
-                .addContent(spacer(9f))
+            val meta = LayoutElementBuilders.Column.Builder()
+                .setWidth(dp(size - 24f))
+                .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                    .setClickable(ModifiersBuilders.Clickable.Builder()
+                        .setId("open_book").setOnClick(open(book)).build()).build())
+                .addContent(text(getString(heading), 11f, GREY, 1))
+                .addContent(spacer(5f))
                 .addContent(text(book.title, 16f, WHITE, 2))
             if (book.author.isNotEmpty()) {
-                column.addContent(spacer(3f)).addContent(text(book.author, 11f, GREY, 1))
+                meta.addContent(spacer(2f)).addContent(text(book.author, 11f, GREY, 1))
             }
-        }
-        // This is an open-player affordance, not a fake background play/pause toggle.
-        column.addContent(spacer(9f)).addContent(
-            LayoutElementBuilders.Box.Builder()
-                .setWidth(dp(44f)).setHeight(dp(44f))
-                .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            column.addContent(meta.build())
+            column.addContent(spacer(10f))
+            val controlSize = ((size - 8f) / 3f).coerceIn(36f, 48f)
+            val controls = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                    .setBackground(background(0xFFE4EAFF.toInt(), 22f)).build())
-                .addContent(text("›", 29f, 0xFF131A27.toInt(), 1)).build(),
-        )
+                .addContent(control(scope, shelf, book, "previous", controlSize, false))
+                .addContent(control(scope, shelf, book, if (playing) "pause" else "play", controlSize, true))
+                .addContent(control(scope, shelf, book, "next", controlSize, false))
+            column.addContent(controls.build())
+        }
         val card = LayoutElementBuilders.Box.Builder()
             .setWidth(dp(size)).setHeight(dp(size))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(ModifiersBuilders.Modifiers.Builder()
-                .setBackground(background(0xFF21242C.toInt(), size / 6))
-                .setClickable(ModifiersBuilders.Clickable.Builder()
-                    .setId("open").setOnClick(open(book)).build()).build())
+                .setBackground(background(0xFF21242C.toInt(), size / 6)).build())
         if (art != null) {
             card.addContent(LayoutElementBuilders.Image.Builder()
                 .setResourceId("cover").setWidth(dp(size)).setHeight(dp(size)).build())
@@ -99,8 +121,39 @@ class ContinueTileService : TileService() {
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .addContent(card.build()).build()
         return TileBuilders.Tile.Builder()
-            .setResourcesVersion(TileArtwork.version(art))
+            .setResourcesVersion("v2-" + TileArtwork.version(art))
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(root))
+            .build()
+    }
+
+    private fun control(scope: ProtoLayoutScope, shelf: String, book: ContinueTile.Book,
+                        command: String, size: Float, primary: Boolean): LayoutElementBuilders.Box {
+        val id = TileControlService.clickId(shelf, book, command)
+        val action = scope.clickable(
+            pendingIntent = TileControlService.pendingIntent(this, id),
+            id = id,
+            fallbackAction = ActionBuilders.LoadAction.Builder().build(),
+            minClickableWidth = size, minClickableHeight = size,
+        )
+        val zh = resources.configuration.locales[0].language == "zh"
+        val label = when (command) {
+            "play" -> if (zh) "播放" else "Play"
+            "pause" -> if (zh) "暂停" else "Pause"
+            "previous" -> if (zh) "上一章" else "Previous chapter"
+            else -> if (zh) "下一章" else "Next chapter"
+        }
+        val mods = ModifiersBuilders.Modifiers.Builder()
+            .setClickable(action)
+            .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(label).build())
+        if (primary) mods.setBackground(background(0xFFE4EAFF.toInt(), size / 2))
+        return LayoutElementBuilders.Box.Builder()
+            .setWidth(dp(size)).setHeight(dp(size))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(mods.build())
+            .addContent(LayoutElementBuilders.Image.Builder()
+                .setResourceId(command).setWidth(dp(if (primary) 26f else 24f))
+                .setHeight(dp(if (primary) 26f else 24f)).build())
             .build()
     }
 
